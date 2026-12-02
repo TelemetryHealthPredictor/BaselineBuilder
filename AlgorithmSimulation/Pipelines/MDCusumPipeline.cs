@@ -10,6 +10,7 @@ using BaselineBuilderNew.Config.Settings;
 using BaselineBuilderNew.Data.ResultObjects;
 using BaselineBuilderNew.IO.Input.Abstractions;
 using Microsoft.Extensions.Options;
+using MongoLib.Documents;
 using ParameterDataLib;
 
 namespace BaselineBuilderNew.AlgorithmSimulation.Pipelines
@@ -34,6 +35,7 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Pipelines
         private R0Result? _r0;
         private CovResult? _cov;
         private CusumSlacksResult? _slacks;
+        private VaryingParameters? _varyingParameters;
 
 
         public MDCusumPipeline
@@ -99,9 +101,9 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Pipelines
 
 
 
-        protected override void InitSimulation()
+        protected override void InitSimulation(FlightDocument flight)
         {
-            if (_qc is null || _r0 is null || _cov is null || _slacks is null)
+            if (_qc is null || _r0 is null || _cov is null || _slacks is null || _varyingParameters is null)
             {
                 throw new NullReferenceException("Pipeline wasn't initialized");
             }
@@ -109,6 +111,7 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Pipelines
             _kalmanSim.Init(_qc, _r0);
             _mahalanobisSim.Init(_cov);
             _cusumSim.InitForCusums(_slacks);
+            _cusumPercentilesCalc.StartFlight(_varyingParameters.InFlight(flight.Id));
         }
 
         protected override async Task SendAsync(ParameterData[] batch)
@@ -127,12 +130,20 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Pipelines
         }
 
 
-        public void InitPipeline(QcResult qc, R0Result r0, CovResult cov, CusumSlacksResult slacks)
+        public void InitPipeline
+        (
+            QcResult qc,
+            R0Result r0,
+            CovResult cov,
+            CusumSlacksResult slacks,
+            VaryingParameters varyingParameters
+        )
         {
             _r0 = r0;
             _qc = qc;
             _cov = cov;
             _slacks = slacks;
+            _varyingParameters = varyingParameters;
         }
 
         public async Task<MDPercentilesResult> GetMDPercentiles()

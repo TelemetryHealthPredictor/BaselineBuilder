@@ -1,7 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Text;
-using BaselineBuilderNew.Data.MongoOutputs;
+using MongoLib;
 using MongoLib.Documents;
 using ParameterDataLib;
 
@@ -11,11 +11,7 @@ namespace BaselineBuilderNew.IO.Input.Abstractions
     {
         public Task InitAsync();
 
-        public Task<NamedSample[]> GetInitialSamplesAsync(FlightDocument flight);
-
-        public Task<NamedSample[]> GetNextSamplesAsync();
-
-        public IAsyncEnumerable<NamedSample[]> ReadSampleBatchesAsync(FlightDocument flight);
+        public IAsyncEnumerable<TelemetrySample> ReadParameterSamplesAsync(FlightDocument flight, string parameter);
 
         public int GetTHPFieldCount();
 

@@ -35,8 +35,9 @@ namespace BaselineBuilderNew.Build
 
             builder.Services.AddSingleton<IDatabaseReader, MongoDBReader>();
 
-            builder.Services.AddSingleton<IR0Calculator, R0Calculator>();
-            builder.Services.AddSingleton<IQcCalculator, QcCalculator>();
+            builder.Services.AddSingleton<ReadingsLoader>();
+            builder.Services.AddSingleton<MaximumLikelihoodFitter>();
+            builder.Services.AddSingleton<INoiseCalculator, NoiseCalculator>();
 
             builder.Services.AddSingleton<IKalmanFilter, KalmanFilter>();
             builder.Services.AddSingleton<IMahalanobis, Mahalanobis>();

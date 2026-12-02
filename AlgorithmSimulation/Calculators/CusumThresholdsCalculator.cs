@@ -1,26 +1,48 @@
-﻿using BaselineBuilderNew.Data.ResultObjects;
+﻿using BaselineBuilderNew.Data.BaselineData;
+using BaselineBuilderNew.Data.ResultObjects;
+using MathNet.Numerics;
 using ThpUtils.Naming;
 
 namespace BaselineBuilderNew.AlgorithmSimulation.Calculators
 {
     /// <summary>
-    /// CUSUM threshold h per parameter = the mean, over normal flights, of each flight's
-    /// highest CUSUM value for that parameter.
+    /// CUSUM threshold h per parameter = the value its highest CUSUM should stay below in a share p of normal flights.
+    /// To find it, a Gumbel distribution is fitted to the parameter's highest CUSUM in each flight where it varies,
+    /// using the mean and standard deviation of those maximums (method of moments).
     /// </summary>
     internal class CusumThresholdsCalculator
     {
-        // Highest CUSUM value per parameter in the flight currently being simulated
-        private readonly double[] _flightMax;
+        private const int MinFlights = 2;
 
-        // Sum of the per-flight maxima per parameter, over all completed flights
-        private readonly double[] _maxSums;
+        private readonly string[] _parameterNames;
+        private readonly double _probability; // p
 
-        private long _flightCount;
+        // ---- Current flight only ----
+        private bool[]? _isVarying;
+        private readonly double[] _flightMax; // highest CUSUM per parameter
 
-        public CusumThresholdsCalculator(NamingData namingData)
+        // ---- Completed flights where the parameter varies ----
+        // Welford's online algorithm, one running mean/variance of the per-flight maximums per parameter
+        private readonly int[] _flightCounts;
+        private readonly double[] _means;
+        private readonly double[] _m2;
+
+        public CusumThresholdsCalculator(NamingData namingData, CusumData cusumData)
         {
-            _flightMax = new double[namingData.ParameterNames.Length];
-            _maxSums = new double[namingData.ParameterNames.Length];
+            _parameterNames = namingData.ParameterNames;
+            _probability = cusumData.ThresholdProbability;
+
+            _flightMax = new double[_parameterNames.Length];
+            _flightCounts = new int[_parameterNames.Length];
+            _means = new double[_parameterNames.Length];
+            _m2 = new double[_parameterNames.Length];
+        }
+
+        /// <param name="isVarying">Whether each parameter varies in the flight that's about to start.</param>
+        public void StartFlight(bool[] isVarying)
+        {
+            _isVarying = isVarying;
+            Array.Clear(_flightMax);
         }
 
         public void RecalculateThresholds(double[] cusums)
@@ -38,39 +60,83 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Calculators
         }
 
         /// <summary>
-        /// Folds the finished flight's maxima into the sums and starts a new flight.
+        /// Adds the finished flight's maximums, but only for the parameters that vary in it.
         /// Must only be called once the flight's frames have fully drained through the pipeline.
-        /// A parameter never measured in the flight contributes a maximum of 0.
+        /// A parameter that wasn't measured after settling adds a maximum of 0.
         /// </summary>
         public void EndFlight()
         {
+            bool[] isVarying = _isVarying
+                ?? throw new InvalidOperationException($"{nameof(StartFlight)} must be called first.");
+
             for (int i = 0; i < _flightMax.Length; i++)
             {
-                _maxSums[i] += _flightMax[i];
+                if (isVarying[i])
+                    AddFlightMax(i, _flightMax[i]);
             }
 
-            _flightCount++;
-            Array.Clear(_flightMax);
+            // The next flight must call StartFlight first
+            _isVarying = null;
         }
 
         public CusumsPercentilesResult GetPercentileValues()
         {
-            if (_flightCount == 0)
-            {
-                throw new InvalidOperationException("Not enough data: no flight was completed.");
-            }
-
-            double[] thresholds = new double[_maxSums.Length];
+            double[] thresholds = new double[_parameterNames.Length];
 
             for (int i = 0; i < thresholds.Length; i++)
             {
-                thresholds[i] = _maxSums[i] / _flightCount;
+                thresholds[i] = CalculateThreshold(i);
             }
 
             return new CusumsPercentilesResult
             {
                 ThresholdsForCusums = thresholds
             };
+        }
+
+        private void AddFlightMax(int index, double flightMax)
+        {
+            _flightCounts[index]++;
+            double delta = flightMax - _means[index];
+            _means[index] += delta / _flightCounts[index];
+            _m2[index] += delta * (flightMax - _means[index]);
+        }
+
+        private double CalculateThreshold(int index)
+        {
+            int count = _flightCounts[index];
+
+            if (count < MinFlights)
+            {
+                throw new InvalidOperationException(
+                    $"Not enough data for '{_parameterNames[index]}': it varies in {count} completed flights, " +
+                    $"but at least {MinFlights} are required.");
+            }
+
+            double stdDev = Math.Sqrt(_m2[index] / (count - 1)); // sample standard deviation
+            double threshold = CalculateGumbelQuantile(_means[index], stdDev, _probability);
+
+            // With h = 0, any CUSUM above 0 would be infinitely far above it
+            if (!double.IsFinite(threshold) || threshold <= 0.0)
+            {
+                throw new InvalidOperationException(
+                    $"The CUSUM threshold for '{_parameterNames[index]}' must be above 0, but it is {threshold}. " +
+                    $"Its per-flight maximums have a mean of {_means[index]:G4} and a standard deviation of {stdDev:G4}.");
+            }
+
+            return threshold;
+        }
+
+        /// <returns>
+        /// The value x where a Gumbel distribution with this mean and standard deviation gives
+        /// P(X ≤ x) = exp(-exp(-(x - μ) / β)) = <paramref name="probability"/>.
+        /// </returns>
+        private static double CalculateGumbelQuantile(double mean, double stdDev, double probability)
+        {
+            double beta = stdDev * Math.Sqrt(6.0) / Math.PI;      // spread
+            double mu = mean - Constants.EulerMascheroni * beta;  // peak
+
+            return mu - beta * Math.Log(-Math.Log(probability));
         }
     }
 }

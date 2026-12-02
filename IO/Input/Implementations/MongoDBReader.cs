@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Text;
-using BaselineBuilderNew.Data.MongoOutputs;
 using BaselineBuilderNew.IO.Input.Abstractions;
 using MongoLib;
 using MongoLib.Documents;
@@ -22,9 +21,6 @@ namespace BaselineBuilderNew.IO.Input.Implementations
         private string? _currentFlightID;
         private DateTime _readPacketsUntil;
 
-        private string? _currentSamplesFlightID;
-        private DateTime _readSamplesUntil;
-
 
         public MongoDBReader(ITelemetryReader reader)
         {
@@ -37,78 +33,21 @@ namespace BaselineBuilderNew.IO.Input.Implementations
             _fieldCatalog = await _reader.GetFieldCatalogAsync();
         }
 
-        public async Task<NamedSample[]> GetInitialSamplesAsync(FlightDocument flight)
+        // Keeps its position in local variables, so parallel callers can share this reader.
+        public async IAsyncEnumerable<TelemetrySample> ReadParameterSamplesAsync(FlightDocument flight, string parameter)
         {
-            DateTime from = flight.StartTime;
-            DateTime to = from + TimeSpan.FromMinutes(BatchSizeInMinutes);
+            TimeSpan batchDuration = TimeSpan.FromMinutes(BatchSizeInMinutes);
 
-            _currentSamplesFlightID = flight.Id;
-            _readSamplesUntil = to;
-
-            return await GetSamplesAsync(flight.Id, from, to);
-        }
-
-        public async Task<NamedSample[]> GetNextSamplesAsync()
-        {
-            if (_currentSamplesFlightID is null)
+            for (DateTime from = flight.StartTime; from <= flight.EndTime; from += batchDuration)
             {
-                throw new NullReferenceException("GetInitialSamples must be called before GetNext...");
-            }
+                IReadOnlyList<TelemetrySample> samples =
+                    await _reader.GetSamplesAsync(flight.Id, parameter, from, from + batchDuration);
 
-            DateTime from = _readSamplesUntil;
-            DateTime to = _readSamplesUntil + TimeSpan.FromMinutes(BatchSizeInMinutes);
-            _readSamplesUntil = to;
-
-            return await GetSamplesAsync(_currentSamplesFlightID, from, to);
-        }
-
-        // Keeps its cursor in locals, so parallel callers can share this reader.
-        public async IAsyncEnumerable<NamedSample[]> ReadSampleBatchesAsync(FlightDocument flight)
-        {
-            DateTime from = flight.StartTime;
-
-            while (true)
-            {
-                DateTime to = from + TimeSpan.FromMinutes(BatchSizeInMinutes);
-
-                NamedSample[] batch = await GetSamplesAsync(flight.Id, from, to);
-
-                if (batch.Length == 0)
+                foreach (TelemetrySample sample in samples)
                 {
-                    yield break;
-                }
-
-                yield return batch;
-
-                from = to;
-            }
-        }
-
-
-        private async Task<NamedSample[]> GetSamplesAsync(string flightID, DateTime from, DateTime to)
-        {
-            List<NamedSample> result = [];
-
-            foreach (FieldCatalogDocument field in _fieldCatalog)
-            {
-                if (field.UsedForTHP)
-                {
-                    IReadOnlyList<TelemetrySample> fieldSamples = await _reader.GetSamplesAsync
-                    (
-                        flightID,
-                        field.Field,
-                        from,
-                        to
-                    );
-
-                    foreach (TelemetrySample sample in fieldSamples)
-                    {
-                        result.Add(new NamedSample(field.Field, sample));
-                    }
+                    yield return sample;
                 }
             }
-
-            return result.ToArray();
         }
 
         public int GetTHPFieldCount()

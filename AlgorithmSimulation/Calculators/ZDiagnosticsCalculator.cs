@@ -6,11 +6,15 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Calculators
     /// <summary>
     /// Logging only: per-parameter z-score mean, std and mean NIS over all flights, for the profile sanity checks
     /// (on normal flights, mean ≈ 0, std ≈ 1, mean NIS ≈ 1). Nothing it computes goes into the profile.
-    /// Only the z-scores refreshed in a frame are counted, so stale values aren't repeated.
+    /// Only the z-scores refreshed in a frame are counted, so stale values aren't repeated,
+    /// and only in flights where the parameter varies, as for k.
     /// </summary>
     internal class ZDiagnosticsCalculator
     {
         private readonly string[] _parameterNames;
+
+        // Current flight only
+        private bool[]? _isVarying;
 
         // Welford's online algorithm for mean and variance, plus a plain sum of z² for NIS
         private readonly long[] _counts;
@@ -28,10 +32,22 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Calculators
             _sumOfSquares = new double[_parameterNames.Length];
         }
 
+        /// <param name="isVarying">Whether each parameter varies in the flight that's about to start.</param>
+        public void StartFlight(bool[] isVarying)
+        {
+            _isVarying = isVarying;
+        }
+
         public void AddZScores(KalmanFilterResult result)
         {
+            bool[] isVarying = _isVarying
+                ?? throw new InvalidOperationException($"{nameof(StartFlight)} must be called first.");
+
             foreach (int index in result.IndicesMeasured)
             {
+                if (!isVarying[index])
+                    continue;
+
                 double z = result.ParameterZScores[index];
 
                 _counts[index]++;

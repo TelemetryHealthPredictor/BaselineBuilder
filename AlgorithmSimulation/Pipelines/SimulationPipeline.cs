@@ -49,7 +49,7 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Pipelines
                 BuildBlocks();
 
                 // Safe to reset the algorithms here: the previous flight's blocks have fully drained
-                InitSimulation();
+                InitSimulation(flight);
 
                 IReadOnlyList<ParameterData[]> batches = await _reader.GetInitialPacketsAsync(flight);
 
@@ -94,7 +94,11 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Pipelines
 
         protected abstract Task SendAsync(ParameterData[] batch);
 
-        protected abstract void InitSimulation();
+        /// <summary>
+        /// Resets the algorithms and gets the calculators ready for the flight.
+        /// Called once per flight, before any of its frames are sent.
+        /// </summary>
+        protected abstract void InitSimulation(FlightDocument flight);
 
         protected abstract void SignalCompletion();
     }

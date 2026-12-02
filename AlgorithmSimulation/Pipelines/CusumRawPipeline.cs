@@ -9,6 +9,7 @@ using BaselineBuilderNew.Config.Settings;
 using BaselineBuilderNew.Data.ResultObjects;
 using BaselineBuilderNew.IO.Input.Abstractions;
 using Microsoft.Extensions.Options;
+using MongoLib.Documents;
 using ParameterDataLib;
 
 namespace BaselineBuilderNew.AlgorithmSimulation.Pipelines
@@ -70,7 +71,7 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Pipelines
 
 
 
-        protected override void InitSimulation()
+        protected override void InitSimulation(FlightDocument flight)
         {
             if (_r0 is null || _qc is null || _slacks is null || _thresholds is null)
             {

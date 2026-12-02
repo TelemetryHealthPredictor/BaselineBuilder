@@ -18,11 +18,10 @@ namespace BaselineBuilderNew.Config.Builders
         {
             BaselineSettings settings = provider.GetRequiredService<IOptions<BaselineSettings>>().Value;
 
-            string key = settings.CusumDriftSizeKey;
-
             return new CusumData()
             {
-                DriftSize = GetElement(provider, key)
+                DriftSize = GetElement(provider, settings.CusumDriftSizeKey),
+                ThresholdProbability = GetProbability(provider, settings.CusumThresholdProbabilityKey)
             };
         }
 
@@ -38,6 +37,18 @@ namespace BaselineBuilderNew.Config.Builders
             {
                 ForgettingFactor = forgettingFactor
             };
+        }
+
+        private static double GetProbability(IServiceProvider provider, string key)
+        {
+            double probability = GetElement(provider, key);
+
+            if (probability is not (> 0.0 and < 1.0))
+            {
+                throw new InvalidDataException($"'{key}' must be above 0 and below 1, but it is {probability}.");
+            }
+
+            return probability;
         }
 
         private static double GetElement(IServiceProvider provider, string key)

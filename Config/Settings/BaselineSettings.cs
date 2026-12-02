@@ -10,6 +10,7 @@ namespace BaselineBuilderNew.Config.Settings
         public string ScalarsFileName {  get; set; } = string.Empty;
         public string ForgettingFactorKey {  get; set; } = string.Empty;
         public string CusumDriftSizeKey { get; set; } = string.Empty;
+        public string CusumThresholdProbabilityKey { get; set; } = string.Empty;
         public string NameForQc { get; set; } = string.Empty;
         public string NameForR0 { get; set; } = string.Empty;
         public string NameForCov { get; set; } = string.Empty;

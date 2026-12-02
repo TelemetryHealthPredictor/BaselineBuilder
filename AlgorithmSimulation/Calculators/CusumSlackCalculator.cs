@@ -7,7 +7,8 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Calculators
 {
     /// <summary>
     /// Computes each parameter's CUSUM slack k = drift size × std of that parameter's z-scores.
-    /// Only the z-scores refreshed in a frame are counted, because those are the only ones CUSUM consumes.
+    /// Only the z-scores refreshed in a frame are counted, because those are the only ones CUSUM consumes,
+    /// and only in flights where the parameter varies.
     /// </summary>
     internal class CusumSlackCalculator
     {
@@ -15,6 +16,9 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Calculators
 
         private readonly string[] _parameterNames;
         private readonly double _driftSize;
+
+        // Current flight only
+        private bool[]? _isVarying;
 
         // Welford's online algorithm, one running mean/variance per parameter
         private readonly long[] _counts;
@@ -31,10 +35,22 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Calculators
             _m2 = new double[_parameterNames.Length];
         }
 
+        /// <param name="isVarying">Whether each parameter varies in the flight that's about to start.</param>
+        public void StartFlight(bool[] isVarying)
+        {
+            _isVarying = isVarying;
+        }
+
         public void AddZScores(KalmanFilterResult result)
         {
+            bool[] isVarying = _isVarying
+                ?? throw new InvalidOperationException($"{nameof(StartFlight)} must be called first.");
+
             foreach (int index in result.IndicesMeasured)
             {
+                if (!isVarying[index])
+                    continue;
+
                 double z = result.ParameterZScores[index];
 
                 _counts[index]++;

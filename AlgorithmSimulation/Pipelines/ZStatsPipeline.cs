@@ -6,6 +6,7 @@ using BaselineBuilderNew.Config.Settings;
 using BaselineBuilderNew.Data.ResultObjects;
 using BaselineBuilderNew.IO.Input.Abstractions;
 using Microsoft.Extensions.Options;
+using MongoLib.Documents;
 using ParameterDataLib;
 
 namespace BaselineBuilderNew.AlgorithmSimulation.Pipelines
@@ -29,6 +30,7 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Pipelines
 
         private QcResult? _qc;
         private R0Result? _r0;
+        private VaryingParameters? _varyingParameters;
 
         public ZStatsPipeline
         (
@@ -84,14 +86,18 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Pipelines
             Completion = Task.WhenAll(_zVectorPercentileBlock.Completion, _cusumSlackBlock.Completion, _zDiagnosticsBlock.Completion);
         }
 
-        protected override void InitSimulation()
+        protected override void InitSimulation(FlightDocument flight)
         {
-            if (_qc is null || _r0 is null)
+            if (_qc is null || _r0 is null || _varyingParameters is null)
             {
                 throw new NullReferenceException("Pipeline wasn't initialized");
             }
 
             _kalmanSim.Init(_qc, _r0);
+
+            bool[] isVarying = _varyingParameters.InFlight(flight.Id);
+            _cusumSlackCalc.StartFlight(isVarying);
+            _zDiagnosticsCalc.StartFlight(isVarying);
         }
 
         protected override async Task SendAsync(ParameterData[] batch)
@@ -105,10 +111,11 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Pipelines
         }
 
 
-        public void InitPipeline(QcResult qc, R0Result r0)
+        public void InitPipeline(QcResult qc, R0Result r0, VaryingParameters varyingParameters)
         {
             _qc = qc;
             _r0 = r0;
+            _varyingParameters = varyingParameters;
         }
 
         public async Task<ZVectorPercentileResult> GetZVectorPercentile()

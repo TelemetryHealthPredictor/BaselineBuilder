@@ -12,8 +12,7 @@ namespace BaselineBuilderNew
 {
     internal class App : BackgroundService
     {
-        private readonly IR0Calculator _R0Calculator;
-        private readonly IQcCalculator _QcCalculator;
+        private readonly INoiseCalculator _noiseCalculator;
         private readonly IDatabaseReader _dbReader;
         private readonly ZStatsPipeline _zStatsPipeline;
         private readonly CovPipeline _covPipeline;
@@ -26,8 +25,7 @@ namespace BaselineBuilderNew
 
         public App
         (
-            IR0Calculator r0Calculator,
-            IQcCalculator qcCalculator,
+            INoiseCalculator noiseCalculator,
             IDatabaseReader dbReader,
             ZStatsPipeline zStatsPipeline,
             CovPipeline covPipeline,
@@ -37,8 +35,7 @@ namespace BaselineBuilderNew
             IHostApplicationLifetime lifetime
         )
         {
-            _R0Calculator = r0Calculator;
-            _QcCalculator = qcCalculator;
+            _noiseCalculator = noiseCalculator;
             _dbReader = dbReader;
             _zStatsPipeline = zStatsPipeline;
             _covPipeline = covPipeline;
@@ -54,7 +51,10 @@ namespace BaselineBuilderNew
 
             Console.WriteLine("Initialized DB.");
 
-            R0Result r0 = await _R0Calculator.CalculateR0();
+            NoiseResult noise = await _noiseCalculator.CalculateNoise();
+            R0Result r0 = noise.R0;
+            QcResult qc = noise.Qc;
+            VaryingParameters varyingParameters = noise.VaryingParameters;
 
             Console.WriteLine("Calculated R0:");
             foreach (double variance in r0.R0DiagonalVector)
@@ -62,16 +62,13 @@ namespace BaselineBuilderNew
                 Console.WriteLine(variance);
             }
 
-            _QcCalculator.Init(r0);
-            QcResult qc = await _QcCalculator.CalculateQc();
-
             Console.WriteLine("Calculated Qc:");
             foreach (double variableProcessNoise in qc.QcVector)
             {
                 Console.WriteLine(variableProcessNoise);
             }
 
-            _zStatsPipeline.InitPipeline(qc, r0);
+            _zStatsPipeline.InitPipeline(qc, r0, varyingParameters);
             await _zStatsPipeline.BeginSimulationAsync();
             ZVectorPercentileResult zCutOff = await _zStatsPipeline.GetZVectorPercentile();
             CusumSlacksResult cusumSlacks = await _zStatsPipeline.GetCusumSlacks();
@@ -85,13 +82,13 @@ namespace BaselineBuilderNew
 
             await _zStatsPipeline.LogZDiagnostics();
 
-            _covPipeline.InitPipeline(qc, r0, zCutOff);
+            _covPipeline.InitPipeline(qc, r0, zCutOff, varyingParameters);
             await _covPipeline.BeginSimulationAsync();
             CovResult cov = await _covPipeline.GetCovarianceMatrix();
 
             Console.WriteLine("Calculated COV.");
 
-            _mdCusumPipeline.InitPipeline(qc, r0, cov, cusumSlacks);
+            _mdCusumPipeline.InitPipeline(qc, r0, cov, cusumSlacks, varyingParameters);
             await _mdCusumPipeline.BeginSimulationAsync();
             MDPercentilesResult mdThresholds = await _mdCusumPipeline.GetMDPercentiles();
             CusumsPercentilesResult cusumThresholds = await _mdCusumPipeline.GetCusumPercentiles();

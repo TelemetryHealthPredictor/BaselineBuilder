@@ -8,6 +8,7 @@ using BaselineBuilderNew.Config.Settings;
 using BaselineBuilderNew.Data.ResultObjects;
 using BaselineBuilderNew.IO.Input.Abstractions;
 using Microsoft.Extensions.Options;
+using MongoLib.Documents;
 using ParameterDataLib;
 
 namespace BaselineBuilderNew.AlgorithmSimulation.Pipelines
@@ -19,6 +20,7 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Pipelines
 
         private R0Result? _r0;
         private QcResult? _qc;
+        private VaryingParameters? _varyingParameters;
 
         private TransformManyBlock<ParameterData[], KalmanFilterResult> _kalmanBlock = null!;
         private ActionBlock<KalmanFilterResult> _covBlock = null!;
@@ -59,14 +61,15 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Pipelines
             await _kalmanBlock.SendAsync(batch);
         }
 
-        protected override void InitSimulation()
+        protected override void InitSimulation(FlightDocument flight)
         {
-            if (_r0 is null || _qc is null)
+            if (_r0 is null || _qc is null || _varyingParameters is null)
             {
                 throw new NullReferenceException("Pipeline wasn't initialized");
             }
 
             _kalmanSim.Init(_qc, _r0);
+            _covCalculator.StartFlight(_varyingParameters.InFlight(flight.Id));
         }
 
         protected override void SignalCompletion()
@@ -74,11 +77,23 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Pipelines
             _kalmanBlock.Complete();
         }
 
+        protected override void OnFlightCompleted()
+        {
+            _covCalculator.EndFlight();
+        }
 
-        public void InitPipeline(QcResult qc, R0Result r0, ZVectorPercentileResult cutOff)
+
+        public void InitPipeline
+        (
+            QcResult qc,
+            R0Result r0,
+            ZVectorPercentileResult cutOff,
+            VaryingParameters varyingParameters
+        )
         {
             _r0 = r0;
             _qc = qc;
+            _varyingParameters = varyingParameters;
 
             // Once for all flights: the cut-off doesn't change between flights
             _covCalculator.Init(cutOff);
