@@ -1,8 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
-using BaselineBuilderNew.Data.MongoOutputs;
-using BaselineBuilderNew.IO.Input.Abstractions;
+﻿using BaselineBuilderNew.IO.Input.Abstractions;
 using MongoLib;
 using MongoLib.Documents;
 using ParameterDataLib;
@@ -10,100 +6,55 @@ using ParameterDataLib.Enums;
 
 namespace BaselineBuilderNew.IO.Input.Implementations
 {
-    internal class MongoDBReader : IDatabaseReader
+    /// <summary>
+    /// Reads flights and telemetry from MongoDB through MongoLib.
+    /// Registered once and resolved through each interface, because the packet reading position lives here.
+    /// </summary>
+    internal class MongoDBReader : IFlightRepository, ITelemetrySource
     {
         private const int BatchSizeInMinutes = 5;
 
         private readonly ITelemetryReader _reader;
 
-        private IReadOnlyList<FieldCatalogDocument> _fieldCatalog = null!;
-
-
-        private string? _currentFlightID;
+        // Packet reading position of the flight started by GetInitialPacketsAsync
+        private long? _currentFlightId;
         private DateTime _readPacketsUntil;
-
-        private string? _currentSamplesFlightID;
-        private DateTime _readSamplesUntil;
-
 
         public MongoDBReader(ITelemetryReader reader)
         {
             _reader = reader;
         }
 
-
-        public async Task InitAsync()
+        public async Task<IReadOnlyList<FlightDocument>> GetValidUnusedFlightsAsync(CancellationToken ct)
         {
-            _fieldCatalog = await _reader.GetFieldCatalogAsync();
+            return await _reader.GetFlightsAsync(FlightValidity.Valid, usedForBaseline: false, ct);
         }
 
-        public async Task<NamedSample[]> GetInitialSamplesAsync(FlightDocument flight)
+        public async Task<IReadOnlyList<FlightDocument>> GetValidUsedFlightsAsync(CancellationToken ct)
         {
-            DateTime from = flight.StartTime;
-            DateTime to = from + TimeSpan.FromMinutes(BatchSizeInMinutes);
-
-            _currentSamplesFlightID = flight.Id;
-            _readSamplesUntil = to;
-
-            return await GetSamplesAsync(flight.Id, from, to);
+            return await _reader.GetFlightsAsync(FlightValidity.Valid, usedForBaseline: true, ct);
         }
 
-        public async Task<NamedSample[]> GetNextSamplesAsync()
+        public async Task<IReadOnlyList<FlightDocument>> GetAllValidFlightsAsync(CancellationToken ct)
         {
-            if (_currentSamplesFlightID is null)
+            return await _reader.GetFlightsAsync(FlightValidity.Valid, usedForBaseline: null, ct);
+        }
+
+        // Keeps its position in local variables, so parallel callers can share this reader.
+        public async IAsyncEnumerable<TelemetrySample> ReadParameterSamplesAsync(FlightDocument flight, string parameter)
+        {
+            TimeSpan batchDuration = TimeSpan.FromMinutes(BatchSizeInMinutes);
+
+            for (DateTime from = flight.StartTime; from <= flight.EndTime; from += batchDuration)
             {
-                throw new NullReferenceException("GetInitialSamples must be called before GetNext...");
-            }
+                IReadOnlyList<TelemetrySample> samples =
+                    await _reader.GetSamplesAsync(flight.FlightId, parameter, from, from + batchDuration);
 
-            DateTime from = _readSamplesUntil;
-            DateTime to = _readSamplesUntil + TimeSpan.FromMinutes(BatchSizeInMinutes);
-            _readSamplesUntil = to;
-
-            return await GetSamplesAsync(_currentSamplesFlightID, from, to);
-        }
-
-
-        private async Task<NamedSample[]> GetSamplesAsync(string flightID, DateTime from, DateTime to)
-        {
-            List<NamedSample> result = [];
-
-            foreach (FieldCatalogDocument field in _fieldCatalog)
-            {
-                if (field.UsedForTHP)
+                foreach (TelemetrySample sample in samples)
                 {
-                    IReadOnlyList<TelemetrySample> fieldSamples = await _reader.GetSamplesAsync
-                    (
-                        flightID,
-                        field.Field,
-                        from,
-                        to
-                    );
-
-                    foreach (TelemetrySample sample in fieldSamples)
-                    {
-                        result.Add(new NamedSample(field.Field, sample));
-                    }
+                    yield return sample;
                 }
             }
-
-            return result.ToArray();
-        }
-
-        public int GetTHPFieldCount()
-        {
-            return _fieldCatalog.Where(f => f.UsedForTHP).ToArray().Length;
-        }
-
-        public FieldCatalogDocument[] GetTHPFields()
-        {
-            return _fieldCatalog.Where(f => f.UsedForTHP).ToArray();
-        }
-
-        public async Task<FlightDocument[]> GetFlightsAsync(int amount)
-        {
-            FlightDocument[] flights = (await _reader.GetFlightsAsync()).ToArray();
-
-            return [.. flights.Reverse().Take(amount)];
         }
 
         public async Task<IReadOnlyList<ParameterData[]>> GetInitialPacketsAsync(FlightDocument flight)
@@ -111,51 +62,43 @@ namespace BaselineBuilderNew.IO.Input.Implementations
             DateTime from = flight.StartTime;
             DateTime to = from + TimeSpan.FromMinutes(BatchSizeInMinutes);
 
-            _currentFlightID = flight.Id;
+            _currentFlightId = flight.FlightId;
             _readPacketsUntil = to;
 
-            return await GetPacketsAsync(flight.Id, from, to);
+            return await GetPacketsAsync(flight.FlightId, from, to);
         }
 
         public async Task<IReadOnlyList<ParameterData[]>> GetNextPacketsAsync()
         {
-            if (_currentFlightID is null)
+            if (_currentFlightId is not long flightId)
             {
-                throw new NullReferenceException("GetInitialPackets must be called before GetNext...");
+                throw new InvalidOperationException($"{nameof(GetInitialPacketsAsync)} must be called first.");
             }
 
             DateTime from = _readPacketsUntil;
-            DateTime to = _readPacketsUntil + TimeSpan.FromMinutes(BatchSizeInMinutes);
-            _readPacketsUntil += TimeSpan.FromMinutes(BatchSizeInMinutes);
+            DateTime to = from + TimeSpan.FromMinutes(BatchSizeInMinutes);
+            _readPacketsUntil = to;
 
-            return await GetPacketsAsync(_currentFlightID, from, to);
+            return await GetPacketsAsync(flightId, from, to);
         }
 
-        private async Task<IReadOnlyList<ParameterData[]>> GetPacketsAsync(string flightID, DateTime from, DateTime to)
+        private async Task<IReadOnlyList<ParameterData[]>> GetPacketsAsync(long flightId, DateTime from, DateTime to)
         {
-            List<ParameterData[]> result = [];
+            IReadOnlyList<TelemetryPacketDocument> packets = await _reader.GetPacketsAsync(flightId, from, to);
 
-            IReadOnlyList<TelemetryPacketDocument> packets = await _reader.GetPacketsAsync
-            (
-                flightID,
-                from,
-                to
-            );
+            List<ParameterData[]> result = new(packets.Count);
 
             foreach (TelemetryPacketDocument packet in packets)
             {
+                ulong timestampMS = (ulong)new DateTimeOffset(packet.Timestamp).ToUnixTimeMilliseconds();
                 ParameterData[] batch = new ParameterData[packet.Values.Length];
 
                 for (int i = 0; i < packet.Values.Length; i++)
                 {
-                    string name = packet.Fields[i];
-                    double value = packet.Values[i];
-                    ulong timestampMS = (ulong)new DateTimeOffset(packet.Timestamp).ToUnixTimeMilliseconds();
-
                     batch[i] = new ParameterData
                     {
-                        Name = name,
-                        Value = value,
+                        Name = packet.Fields[i],
+                        Value = packet.Values[i],
                         TimestampMS = timestampMS,
                         Units = TelemetryUnit.Unit
                     };

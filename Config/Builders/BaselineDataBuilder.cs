@@ -17,18 +17,11 @@ namespace BaselineBuilderNew.Config.Builders
         public static CusumData BuildCusumData(IServiceProvider provider)
         {
             BaselineSettings settings = provider.GetRequiredService<IOptions<BaselineSettings>>().Value;
-            NamingData namingData = provider.GetRequiredService<NamingData>();
-
-            string key = settings.CusumSlacksKey;
-
-            double slackValue = GetElement(provider, key);
-
-            double[] slacks = new double[namingData.ParameterNames.Length];
-            Array.Fill(slacks, slackValue);
 
             return new CusumData()
             {
-                SlackValues = slacks
+                DriftSize = GetElement(provider, settings.CusumDriftSizeKey),
+                ThresholdProbability = GetProbability(provider, settings.CusumThresholdProbabilityKey)
             };
         }
 
@@ -44,6 +37,18 @@ namespace BaselineBuilderNew.Config.Builders
             {
                 ForgettingFactor = forgettingFactor
             };
+        }
+
+        private static double GetProbability(IServiceProvider provider, string key)
+        {
+            double probability = GetElement(provider, key);
+
+            if (probability is not (> 0.0 and < 1.0))
+            {
+                throw new InvalidDataException($"'{key}' must be above 0 and below 1, but it is {probability}.");
+            }
+
+            return probability;
         }
 
         private static double GetElement(IServiceProvider provider, string key)
