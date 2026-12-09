@@ -7,15 +7,15 @@ namespace BaselineBuilderNew.Data.ResultObjects
     internal class VaryingParameters
     {
         // Keyed by flight ID. Each array is in parameter order.
-        private readonly Dictionary<string, bool[]> _isVaryingByFlight;
+        private readonly Dictionary<long, bool[]> _isVaryingByFlight;
 
-        public VaryingParameters(Dictionary<string, bool[]> isVaryingByFlight)
+        public VaryingParameters(Dictionary<long, bool[]> isVaryingByFlight)
         {
             _isVaryingByFlight = isVaryingByFlight;
         }
 
         /// <returns>Whether each parameter varies in the flight, in parameter order.</returns>
-        public bool[] InFlight(string flightId)
+        public bool[] InFlight(long flightId)
         {
             return _isVaryingByFlight.TryGetValue(flightId, out bool[]? isVarying)
                 ? isVarying

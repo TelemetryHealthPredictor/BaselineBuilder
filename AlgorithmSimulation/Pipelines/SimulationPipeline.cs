@@ -2,9 +2,7 @@
 using System.Collections.Generic;
 using System.Text;
 using System.Threading.Tasks.Dataflow;
-using BaselineBuilderNew.Config.Settings;
 using BaselineBuilderNew.IO.Input.Abstractions;
-using Microsoft.Extensions.Options;
 using MongoLib.Documents;
 using ParameterDataLib;
 
@@ -12,9 +10,7 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Pipelines
 {
     internal abstract class SimulationPipeline
     {
-        protected readonly int _requiredNumOfFlights;
-
-        protected readonly IDatabaseReader _reader;
+        protected readonly ITelemetrySource _source;
 
         protected readonly ExecutionDataflowBlockOptions _blockOptions;
         protected readonly DataflowLinkOptions _linkOptions;
@@ -22,11 +18,9 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Pipelines
         // Completion of the blocks built for the current flight; reassigned by BuildBlocks for every flight
         protected Task Completion { get; set; } = Task.CompletedTask;
 
-        protected SimulationPipeline(IDatabaseReader reader, IOptions<CalcSettings> calcSettings)
+        protected SimulationPipeline(ITelemetrySource source)
         {
-            _reader = reader;
-
-            _requiredNumOfFlights = calcSettings.Value.RequiredNumOfFlights;
+            _source = source;
 
             _blockOptions = new ExecutionDataflowBlockOptions()
             {
@@ -39,10 +33,9 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Pipelines
             };
         }
 
-        public async Task BeginSimulationAsync()
+        /// <summary>Runs the given flights through the pipeline, one at a time, in the given order.</summary>
+        public async Task BeginSimulationAsync(IReadOnlyList<FlightDocument> flights)
         {
-            FlightDocument[] flights = await _reader.GetFlightsAsync(_requiredNumOfFlights);
-
             foreach (FlightDocument flight in flights)
             {
                 // A completed dataflow block can't be reused, so every flight gets new blocks
@@ -51,7 +44,7 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Pipelines
                 // Safe to reset the algorithms here: the previous flight's blocks have fully drained
                 InitSimulation(flight);
 
-                IReadOnlyList<ParameterData[]> batches = await _reader.GetInitialPacketsAsync(flight);
+                IReadOnlyList<ParameterData[]> batches = await _source.GetInitialPacketsAsync(flight);
 
                 while (batches.Count > 0)
                 {
@@ -60,7 +53,7 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Pipelines
                         await SendAsync(batch);
                     }
 
-                    batches = await _reader.GetNextPacketsAsync();
+                    batches = await _source.GetNextPacketsAsync();
                 }
 
                 SignalCompletion();
@@ -73,7 +66,7 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Pipelines
                 }
                 catch (Exception ex)
                 {
-                    throw new InvalidOperationException($"Simulation failed on flight {flight.Id}", ex);
+                    throw new InvalidOperationException($"Simulation failed on flight {flight.FlightId}", ex);
                 }
 
                 // Every frame of this flight has been processed, so per-flight results are complete

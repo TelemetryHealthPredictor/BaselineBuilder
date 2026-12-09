@@ -6,10 +6,10 @@ using AlgoLib.Algorithms.Abstractions;
 using AlgoLib.Data.Result_Objects;
 using BaselineBuilderNew.AlgorithmSimulation.AlgorithmHandlers;
 using BaselineBuilderNew.AlgorithmSimulation.Calculators;
-using BaselineBuilderNew.Config.Settings;
 using BaselineBuilderNew.Data.ResultObjects;
 using BaselineBuilderNew.IO.Input.Abstractions;
-using Microsoft.Extensions.Options;
+using BaselineBuilderNew.State.Model;
+using Microsoft.Extensions.DependencyInjection;
 using MongoLib.Documents;
 using ParameterDataLib;
 
@@ -40,14 +40,13 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Pipelines
 
         public MDCusumPipeline
         (
-            IDatabaseReader reader,
-            IOptions<CalcSettings> settings,
+            ITelemetrySource source,
             KalmanSim kalmanSim,
             MahalanobisSim mahalanobis,
             CusumSim cusum,
-            PercentilesCalculator mdPercentilesCalc,
+            [FromKeyedServices(PercentilesCalculatorKeys.Md)] PercentilesCalculator mdPercentilesCalc,
             CusumThresholdsCalculator cusumPercentilesCalc
-        ) : base(reader, settings)
+        ) : base(source)
         {
             _kalmanSim = kalmanSim;
             _mahalanobisSim = mahalanobis;
@@ -111,7 +110,7 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Pipelines
             _kalmanSim.Init(_qc, _r0);
             _mahalanobisSim.Init(_cov);
             _cusumSim.InitForCusums(_slacks);
-            _cusumPercentilesCalc.StartFlight(_varyingParameters.InFlight(flight.Id));
+            _cusumPercentilesCalc.StartFlight(_varyingParameters.InFlight(flight.FlightId));
         }
 
         protected override async Task SendAsync(ParameterData[] batch)
@@ -156,6 +155,25 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Pipelines
         {
             await Completion;
             return _cusumPercentilesCalc.GetPercentileValues();
+        }
+
+        /// <summary>Loads the saved d² digest and CUSUM-maxima totals. Call before the flights are run.</summary>
+        public void LoadState(DigestState mdLadder, WelfordState cusumMaxima)
+        {
+            _mdPercentilesCalc.LoadState(mdLadder);
+            _cusumPercentilesCalc.LoadState(cusumMaxima);
+        }
+
+        /// <summary>The d² digest with the flights that were run added.</summary>
+        public DigestState ExportMdLadderState()
+        {
+            return _mdPercentilesCalc.ExportState();
+        }
+
+        /// <summary>The per-flight CUSUM maxima totals (for h) with the flights that were run added.</summary>
+        public WelfordState ExportCusumMaximaState()
+        {
+            return _cusumPercentilesCalc.ExportState();
         }
     }
 }

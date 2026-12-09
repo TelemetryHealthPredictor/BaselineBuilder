@@ -5,10 +5,10 @@ using System.Threading.Tasks.Dataflow;
 using AlgoLib.Data.Result_Objects;
 using BaselineBuilderNew.AlgorithmSimulation.AlgorithmHandlers;
 using BaselineBuilderNew.AlgorithmSimulation.Calculators;
-using BaselineBuilderNew.Config.Settings;
 using BaselineBuilderNew.Data.ResultObjects;
 using BaselineBuilderNew.IO.Input.Abstractions;
-using Microsoft.Extensions.Options;
+using BaselineBuilderNew.State.Model;
+using Microsoft.Extensions.DependencyInjection;
 using MongoLib.Documents;
 using ParameterDataLib;
 
@@ -31,12 +31,11 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Pipelines
 
         public CusumRawPipeline
         (
-            IDatabaseReader reader,
-            IOptions<CalcSettings> settings,
+            ITelemetrySource source,
             KalmanSim kalmanSim,
             CusumSim cusum,
-            PercentilesCalculator percentilesCalc
-        ) : base(reader, settings)
+            [FromKeyedServices(PercentilesCalculatorKeys.CusumRaw)] PercentilesCalculator percentilesCalc
+        ) : base(source)
         {
             _kalmanSim = kalmanSim;
             _cusumSim = cusum;
@@ -99,16 +98,24 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Pipelines
             _qc = qc;
             _slacks = slacks;
             _thresholds = thresholds;
-
-            // PercentilesCalculator is a singleton shared with MDCusumPipeline (MD distances).
-            // Clear the MD data once, before CusumRaw starts collecting across all flights.
-            _percentilesCalc.Reset();
         }
 
         public async Task<CusumRawPercentilesResult> GetCusumRawThresholds()
         {
             await Completion;
             return _percentilesCalc.GetRawPercentileValues();
+        }
+
+        /// <summary>Loads the saved cusumRaw digest. Call before the flights are run.</summary>
+        public void LoadState(DigestState state)
+        {
+            _percentilesCalc.LoadState(state);
+        }
+
+        /// <summary>The cusumRaw digest with the flights that were run added.</summary>
+        public DigestState ExportState()
+        {
+            return _percentilesCalc.ExportState();
         }
     }
 }

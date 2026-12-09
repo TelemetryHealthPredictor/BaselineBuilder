@@ -1,122 +1,35 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
-using BaselineBuilderNew.AlgorithmSimulation.Pipelines;
-using BaselineBuilderNew.Data.ResultObjects;
-using BaselineBuilderNew.IO.Input.Abstractions;
-using BaselineBuilderNew.IO.Output;
-using BaselineBuilderNew.KalmanFilterBaseline.Abstractions;
+using BaselineBuilderNew.Orchestration.Abstractions;
 using Microsoft.Extensions.Hosting;
 
 namespace BaselineBuilderNew
 {
+    /// <summary>Runs one baseline update, then stops the host.</summary>
     internal class App : BackgroundService
     {
-        private readonly INoiseCalculator _noiseCalculator;
-        private readonly IDatabaseReader _dbReader;
-        private readonly ZStatsPipeline _zStatsPipeline;
-        private readonly CovPipeline _covPipeline;
-        private readonly MDCusumPipeline _mdCusumPipeline;
-        private readonly CusumRawPipeline _cusumRawPipeline;
-
-        private readonly BaselineCSVWriter _writer;
-
+        private readonly IBaselineUpdateRunner _runner;
         private readonly IHostApplicationLifetime _lifetime;
 
-        public App
-        (
-            INoiseCalculator noiseCalculator,
-            IDatabaseReader dbReader,
-            ZStatsPipeline zStatsPipeline,
-            CovPipeline covPipeline,
-            MDCusumPipeline mdCusumPipeline,
-            CusumRawPipeline cusumRawPipeline,
-            BaselineCSVWriter csvWriter,
-            IHostApplicationLifetime lifetime
-        )
+        public App(IBaselineUpdateRunner runner, IHostApplicationLifetime lifetime)
         {
-            _noiseCalculator = noiseCalculator;
-            _dbReader = dbReader;
-            _zStatsPipeline = zStatsPipeline;
-            _covPipeline = covPipeline;
-            _mdCusumPipeline = mdCusumPipeline;
-            _cusumRawPipeline = cusumRawPipeline;
-            _writer = csvWriter;
+            _runner = runner;
             _lifetime = lifetime;
         }
 
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
-            await _dbReader.InitAsync();
-
-            Console.WriteLine("Initialized DB.");
-
-            NoiseResult noise = await _noiseCalculator.CalculateNoise();
-            R0Result r0 = noise.R0;
-            QcResult qc = noise.Qc;
-            VaryingParameters varyingParameters = noise.VaryingParameters;
-
-            Console.WriteLine("Calculated R0:");
-            foreach (double variance in r0.R0DiagonalVector)
+            try
             {
-                Console.WriteLine(variance);
+                await _runner.RunAsync(stoppingToken);
             }
-
-            Console.WriteLine("Calculated Qc:");
-            foreach (double variableProcessNoise in qc.QcVector)
+            catch (Exception ex)
             {
-                Console.WriteLine(variableProcessNoise);
+                Console.Error.WriteLine($"[App] The baseline update failed: {ex}");
+                Environment.ExitCode = 1;
             }
-
-            _zStatsPipeline.InitPipeline(qc, r0, varyingParameters);
-            await _zStatsPipeline.BeginSimulationAsync();
-            ZVectorPercentileResult zCutOff = await _zStatsPipeline.GetZVectorPercentile();
-            CusumSlacksResult cusumSlacks = await _zStatsPipeline.GetCusumSlacks();
-
-            Console.WriteLine($"Calculated z-vector cut-off: {zCutOff.Threshold}");
-            Console.WriteLine("Calculated CUSUM slacks:");
-            foreach (double slack in cusumSlacks.Slacks)
+            finally
             {
-                Console.WriteLine(slack);
+                _lifetime.StopApplication();
             }
-
-            await _zStatsPipeline.LogZDiagnostics();
-
-            _covPipeline.InitPipeline(qc, r0, zCutOff, varyingParameters);
-            await _covPipeline.BeginSimulationAsync();
-            CovResult cov = await _covPipeline.GetCovarianceMatrix();
-
-            Console.WriteLine("Calculated COV.");
-
-            _mdCusumPipeline.InitPipeline(qc, r0, cov, cusumSlacks, varyingParameters);
-            await _mdCusumPipeline.BeginSimulationAsync();
-            MDPercentilesResult mdThresholds = await _mdCusumPipeline.GetMDPercentiles();
-            CusumsPercentilesResult cusumThresholds = await _mdCusumPipeline.GetCusumPercentiles();
-
-            Console.WriteLine("Calculated MD & CUSUM Thresholds.");
-
-            _cusumRawPipeline.InitPipeline(qc, r0, cusumSlacks, cusumThresholds);
-            await _cusumRawPipeline.BeginSimulationAsync();
-            CusumRawPercentilesResult cusumRawThresholds = await _cusumRawPipeline.GetCusumRawThresholds();
-
-            Console.WriteLine("Calculated CusumRaw Thresholds.");
-
-            _writer
-                .AddR0(r0)
-                .AddQc(qc)
-                .AddCov(cov)
-                .AddCusumSlacks(cusumSlacks)
-                .AddMDThresholds(mdThresholds)
-                .AddCusumThresholds(cusumThresholds)
-                .AddCusumRawThresholds(cusumRawThresholds);
-
-            Console.WriteLine("Writing CSV files.");
-
-            _writer.WriteBaselineCSVFiles();
-
-            Console.WriteLine("Baseline written. Shutting down.");
-
-            _lifetime.StopApplication();
         }
     }
 }

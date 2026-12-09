@@ -4,10 +4,9 @@ using System.Text;
 using System.Threading.Tasks.Dataflow;
 using AlgoLib.Data.Result_Objects;
 using BaselineBuilderNew.AlgorithmSimulation.AlgorithmHandlers;
-using BaselineBuilderNew.Config.Settings;
 using BaselineBuilderNew.Data.ResultObjects;
 using BaselineBuilderNew.IO.Input.Abstractions;
-using Microsoft.Extensions.Options;
+using BaselineBuilderNew.State.Model;
 using MongoLib.Documents;
 using ParameterDataLib;
 
@@ -27,11 +26,10 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Pipelines
 
         public CovPipeline
         (
-            IDatabaseReader reader,
-            IOptions<CalcSettings> settings,
+            ITelemetrySource source,
             KalmanSim kalmanSim,
             CovCalculator covCalculator
-        ) : base(reader, settings)
+        ) : base(source)
         {
             _kalmanSim = kalmanSim;
             _covCalculator = covCalculator;
@@ -69,7 +67,7 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Pipelines
             }
 
             _kalmanSim.Init(_qc, _r0);
-            _covCalculator.StartFlight(_varyingParameters.InFlight(flight.Id));
+            _covCalculator.StartFlight(_varyingParameters.InFlight(flight.FlightId));
         }
 
         protected override void SignalCompletion()
@@ -105,6 +103,18 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Pipelines
             await Completion;
 
             return _covCalculator.GetCovarianceMatrix();
+        }
+
+        /// <summary>Loads the saved covariance totals. Call before the flights are run.</summary>
+        public void LoadState(PairCovarianceState state)
+        {
+            _covCalculator.LoadState(state);
+        }
+
+        /// <summary>The covariance totals with the flights that were run added.</summary>
+        public PairCovarianceState ExportState()
+        {
+            return _covCalculator.ExportState();
         }
     }
 }

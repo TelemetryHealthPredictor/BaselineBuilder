@@ -1,5 +1,7 @@
 ﻿using BaselineBuilderNew.Data.BaselineData;
 using BaselineBuilderNew.Data.ResultObjects;
+using BaselineBuilderNew.State.Abstractions;
+using BaselineBuilderNew.State.Model;
 using MathNet.Numerics;
 using ThpUtils.Naming;
 
@@ -10,7 +12,7 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Calculators
     /// To find it, a Gumbel distribution is fitted to the parameter's highest CUSUM in each flight where it varies,
     /// using the mean and standard deviation of those maximums (method of moments).
     /// </summary>
-    internal class CusumThresholdsCalculator
+    internal class CusumThresholdsCalculator : IStatefulCalculator<WelfordState>
     {
         private const int MinFlights = 2;
 
@@ -22,8 +24,9 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Calculators
         private readonly double[] _flightMax; // highest CUSUM per parameter
 
         // ---- Completed flights where the parameter varies ----
-        // Welford's online algorithm, one running mean/variance of the per-flight maximums per parameter
-        private readonly int[] _flightCounts;
+        // Welford's online algorithm, one running mean/variance of the per-flight maximums per parameter.
+        // These are the saved state; the current-flight fields above aren't.
+        private readonly long[] _flightCounts;
         private readonly double[] _means;
         private readonly double[] _m2;
 
@@ -33,7 +36,7 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Calculators
             _probability = cusumData.ThresholdProbability;
 
             _flightMax = new double[_parameterNames.Length];
-            _flightCounts = new int[_parameterNames.Length];
+            _flightCounts = new long[_parameterNames.Length];
             _means = new double[_parameterNames.Length];
             _m2 = new double[_parameterNames.Length];
         }
@@ -79,6 +82,26 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Calculators
             _isVarying = null;
         }
 
+        public void LoadState(WelfordState state)
+        {
+            if (!state.HasLength(_parameterNames.Length))
+            {
+                throw new InvalidOperationException(
+                    $"The saved CUSUM threshold state doesn't match {_parameterNames.Length} parameters. " +
+                    "The parameter list changed, so a full rebuild is needed.");
+            }
+
+            // Copies, so adding flights doesn't change the caller's object
+            Array.Copy(state.Counts, _flightCounts, _flightCounts.Length);
+            Array.Copy(state.Means, _means, _means.Length);
+            Array.Copy(state.M2, _m2, _m2.Length);
+        }
+
+        public WelfordState ExportState()
+        {
+            return new WelfordState((long[])_flightCounts.Clone(), (double[])_means.Clone(), (double[])_m2.Clone());
+        }
+
         public CusumsPercentilesResult GetPercentileValues()
         {
             double[] thresholds = new double[_parameterNames.Length];
@@ -104,7 +127,7 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Calculators
 
         private double CalculateThreshold(int index)
         {
-            int count = _flightCounts[index];
+            long count = _flightCounts[index];
 
             if (count < MinFlights)
             {

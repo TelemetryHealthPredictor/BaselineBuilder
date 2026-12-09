@@ -1,6 +1,8 @@
 using AlgoLib.Data.Result_Objects;
 using BaselineBuilderNew.Data.BaselineData;
 using BaselineBuilderNew.Data.ResultObjects;
+using BaselineBuilderNew.State.Abstractions;
+using BaselineBuilderNew.State.Model;
 using ThpUtils.Naming;
 
 namespace BaselineBuilderNew.AlgorithmSimulation.Calculators
@@ -10,7 +12,7 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Calculators
     /// Only the z-scores refreshed in a frame are counted, because those are the only ones CUSUM consumes,
     /// and only in flights where the parameter varies.
     /// </summary>
-    internal class CusumSlackCalculator
+    internal class CusumSlackCalculator : IStatefulCalculator<WelfordState>
     {
         private const int MinimumSamplesPerParameter = 1_000;
 
@@ -58,6 +60,26 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Calculators
                 _means[index] += delta / _counts[index];
                 _m2[index] += delta * (z - _means[index]);
             }
+        }
+
+        public void LoadState(WelfordState state)
+        {
+            if (!state.HasLength(_parameterNames.Length))
+            {
+                throw new InvalidOperationException(
+                    $"The saved CUSUM slack state doesn't match {_parameterNames.Length} parameters. " +
+                    "The parameter list changed, so a full rebuild is needed.");
+            }
+
+            // Copies, so adding flights doesn't change the caller's object
+            Array.Copy(state.Counts, _counts, _counts.Length);
+            Array.Copy(state.Means, _means, _means.Length);
+            Array.Copy(state.M2, _m2, _m2.Length);
+        }
+
+        public WelfordState ExportState()
+        {
+            return new WelfordState((long[])_counts.Clone(), (double[])_means.Clone(), (double[])_m2.Clone());
         }
 
         public CusumSlacksResult GetResult()
