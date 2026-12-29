@@ -1,16 +1,18 @@
 using BaselineBuilderNew.Flights.Abstractions;
+using Microsoft.Extensions.Logging;
 using MongoLib;
 
 namespace BaselineBuilderNew.Flights
 {
-    /// <summary>Sets UsedForBaseline on the flights in MongoDB.</summary>
     internal class MongoFlightMarker : IFlightMarker
     {
         private readonly ITelemetryWriter _writer;
+        private readonly ILogger<MongoFlightMarker> _logger;
 
-        public MongoFlightMarker(ITelemetryWriter writer)
+        public MongoFlightMarker(ITelemetryWriter writer, ILogger<MongoFlightMarker> logger)
         {
             _writer = writer;
+            _logger = logger;
         }
 
         public async Task MarkUsedAsync(IReadOnlyCollection<long> flightIds, CancellationToken ct)
@@ -18,12 +20,11 @@ namespace BaselineBuilderNew.Flights
             int expected = flightIds.Distinct().Count();
             long found = await _writer.SetUsedForBaselineAsync(flightIds, ct);
 
-            // A flight that was deleted from the database after it was added to the baseline
             if (found != expected)
             {
-                Console.WriteLine(
-                    $"[MongoFlightMarker] Warning: marked {found} of {expected} flights as used for the baseline; " +
-                    "the others aren't in the database.");
+                _logger.LogWarning(
+                    "Marked {Found} of {Expected} flights as used for the baseline; the others aren't in the database.",
+                    found, expected);
             }
         }
     }

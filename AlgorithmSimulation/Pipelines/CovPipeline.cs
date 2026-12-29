@@ -93,7 +93,6 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Pipelines
             _qc = qc;
             _varyingParameters = varyingParameters;
 
-            // Once for all flights: the cut-off doesn't change between flights
             _covCalculator.Init(cutOff);
         }
 
@@ -105,13 +104,11 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Pipelines
             return _covCalculator.GetCovarianceMatrix();
         }
 
-        /// <summary>Loads the saved covariance totals. Call before the flights are run.</summary>
         public void LoadState(PairCovarianceState state)
         {
             _covCalculator.LoadState(state);
         }
 
-        /// <summary>The covariance totals with the flights that were run added.</summary>
         public PairCovarianceState ExportState()
         {
             return _covCalculator.ExportState();

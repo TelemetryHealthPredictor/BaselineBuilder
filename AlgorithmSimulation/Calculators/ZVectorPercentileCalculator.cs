@@ -8,19 +8,12 @@ using StatsLib;
 
 namespace BaselineBuilderNew.AlgorithmSimulation.Calculators
 {
-    /// <summary>
-    /// Finds the cut-off used to trim extreme z-vectors before the covariance is estimated.
-    /// Σ isn't known yet, so the distance uses the identity matrix in its place: d² = zᵀ I z = ‖z‖².
-    /// </summary>
     internal class ZVectorPercentileCalculator : IStatefulCalculator<DigestState>
     {
         private const int MinimumSamples = 10_000;
 
         private TDigest _digest = BaselineConstants.CreateDigest();
 
-        /// <summary>
-        /// The squared distance shared by both sweeps, so the cut-off and the trim compare the same number.
-        /// </summary>
         public static double IdentityDistanceSquared(Vector<double> z)
         {
             return z.DotProduct(z);
@@ -43,7 +36,6 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Calculators
 
         public ZVectorPercentileResult GetResult()
         {
-            // The digest's count is saved with it, so it covers every flight in the baseline
             if (_digest.Count < MinimumSamples)
             {
                 throw new InvalidOperationException(

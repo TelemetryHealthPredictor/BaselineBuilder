@@ -4,7 +4,6 @@ using BaselineBuilderNew.State.Abstractions;
 
 namespace BaselineBuilderNew.State
 {
-    /// <summary>State\COMPLETE: a text file holding only the version number it belongs to.</summary>
     internal sealed class CompletionMarker : ICompletionMarker
     {
         private readonly StatePaths _paths;

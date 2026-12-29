@@ -3,7 +3,6 @@ using Microsoft.Extensions.Options;
 
 namespace BaselineBuilderNew.State
 {
-    /// <summary>The full paths of the state folder's files, built once from the settings.</summary>
     internal sealed class StatePaths
     {
         public string BaselineFolder { get; }

@@ -8,7 +8,6 @@ using ThpUtils.Naming;
 
 namespace BaselineBuilderNew.Config.Builders
 {
-    /// <summary>Gathers the current settings the saved totals depend on into one <see cref="SettingsSnapshot"/>.</summary>
     internal static class SettingsSnapshotBuilder
     {
         public static SettingsSnapshot Build(IServiceProvider provider)
@@ -21,7 +20,7 @@ namespace BaselineBuilderNew.Config.Builders
             return new SettingsSnapshot
             (
                 (string[])naming.ParameterNames.Clone(),
-                [.. naming.CircularParameters.Order(StringComparer.Ordinal)],
+                [.. naming.WrapAroundParameters.Order(StringComparer.Ordinal)],
                 grid.MinExponent,
                 grid.MaxExponent,
                 grid.Step,
@@ -29,7 +28,7 @@ namespace BaselineBuilderNew.Config.Builders
                 cusum.DriftSize,
                 cusum.ThresholdProbability,
                 BaselineConstants.ZTrimQuantile,
-                (double[])BaselineConstants.LadderPercentiles.Clone(),
+                (double[])BaselineConstants.ThresholdPercentiles.Clone(),
                 BaselineConstants.TDigestAccuracy,
                 BaselineConstants.TDigestCompression,
                 GetAlgoLibVersion(),
@@ -37,7 +36,6 @@ namespace BaselineBuilderNew.Config.Builders
             );
         }
 
-        // AlgoLib sets <Version> in its csproj, so the assembly version follows the package version
         private static string GetAlgoLibVersion()
         {
             return typeof(KalmanFilter).Assembly.GetName().Version?.ToString()

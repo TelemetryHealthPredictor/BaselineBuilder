@@ -7,25 +7,16 @@ using ThpUtils.Naming;
 
 namespace BaselineBuilderNew.AlgorithmSimulation.Calculators
 {
-    /// <summary>
-    /// CUSUM threshold h per parameter = the value its highest CUSUM should stay below in a share p of normal flights.
-    /// To find it, a Gumbel distribution is fitted to the parameter's highest CUSUM in each flight where it varies,
-    /// using the mean and standard deviation of those maximums (method of moments).
-    /// </summary>
     internal class CusumThresholdsCalculator : IStatefulCalculator<WelfordState>
     {
         private const int MinFlights = 2;
 
         private readonly string[] _parameterNames;
-        private readonly double _probability; // p
+        private readonly double _probability;
 
-        // ---- Current flight only ----
         private bool[]? _isVarying;
-        private readonly double[] _flightMax; // highest CUSUM per parameter
+        private readonly double[] _flightMax;
 
-        // ---- Completed flights where the parameter varies ----
-        // Welford's online algorithm, one running mean/variance of the per-flight maximums per parameter.
-        // These are the saved state; the current-flight fields above aren't.
         private readonly long[] _flightCounts;
         private readonly double[] _means;
         private readonly double[] _m2;
@@ -41,7 +32,6 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Calculators
             _m2 = new double[_parameterNames.Length];
         }
 
-        /// <param name="isVarying">Whether each parameter varies in the flight that's about to start.</param>
         public void StartFlight(bool[] isVarying)
         {
             _isVarying = isVarying;
@@ -62,11 +52,6 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Calculators
             }
         }
 
-        /// <summary>
-        /// Adds the finished flight's maximums, but only for the parameters that vary in it.
-        /// Must only be called once the flight's frames have fully drained through the pipeline.
-        /// A parameter that wasn't measured after settling adds a maximum of 0.
-        /// </summary>
         public void EndFlight()
         {
             bool[] isVarying = _isVarying
@@ -78,7 +63,6 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Calculators
                     AddFlightMax(i, _flightMax[i]);
             }
 
-            // The next flight must call StartFlight first
             _isVarying = null;
         }
 
@@ -91,7 +75,6 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Calculators
                     "The parameter list changed, so a full rebuild is needed.");
             }
 
-            // Copies, so adding flights doesn't change the caller's object
             Array.Copy(state.Counts, _flightCounts, _flightCounts.Length);
             Array.Copy(state.Means, _means, _means.Length);
             Array.Copy(state.M2, _m2, _m2.Length);
@@ -136,10 +119,9 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Calculators
                     $"but at least {MinFlights} are required.");
             }
 
-            double stdDev = Math.Sqrt(_m2[index] / (count - 1)); // sample standard deviation
+            double stdDev = Math.Sqrt(_m2[index] / (count - 1));
             double threshold = CalculateGumbelQuantile(_means[index], stdDev, _probability);
 
-            // With h = 0, any CUSUM above 0 would be infinitely far above it
             if (!double.IsFinite(threshold) || threshold <= 0.0)
             {
                 throw new InvalidOperationException(
@@ -150,14 +132,10 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Calculators
             return threshold;
         }
 
-        /// <returns>
-        /// The value x where a Gumbel distribution with this mean and standard deviation gives
-        /// P(X ≤ x) = exp(-exp(-(x - μ) / β)) = <paramref name="probability"/>.
-        /// </returns>
         private static double CalculateGumbelQuantile(double mean, double stdDev, double probability)
         {
-            double beta = stdDev * Math.Sqrt(6.0) / Math.PI;      // spread
-            double mu = mean - Constants.EulerMascheroni * beta;  // peak
+            double beta = stdDev * Math.Sqrt(6.0) / Math.PI;
+            double mu = mean - Constants.EulerMascheroni * beta;
 
             return mu - beta * Math.Log(-Math.Log(probability));
         }

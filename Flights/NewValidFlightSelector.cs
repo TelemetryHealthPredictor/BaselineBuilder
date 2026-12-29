@@ -43,7 +43,6 @@ namespace BaselineBuilderNew.Flights
             return new FlightSelection(InAddingOrder(newFlights), inManifestButUnmarked, markedButNotInManifest);
         }
 
-        // Mongo already sorts by start time; the flight ID breaks ties, so the order never depends on the database
         private static IReadOnlyList<FlightDocument> InAddingOrder(IEnumerable<FlightDocument> flights)
         {
             return flights.OrderBy(flight => flight.StartTime).ThenBy(flight => flight.FlightId).ToList();

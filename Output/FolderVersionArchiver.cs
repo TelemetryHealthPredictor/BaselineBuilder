@@ -2,25 +2,24 @@ using System.Globalization;
 using BaselineBuilderNew.Config.Settings;
 using BaselineBuilderNew.Output.Abstractions;
 using BaselineBuilderNew.State;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace BaselineBuilderNew.Output
 {
-    /// <summary>
-    /// Keeps each replaced version in Versions\v0006\ (profile CSVs) and Versions\v0006\State\ (state file and marker).
-    /// Run records aren't copied: they stay in State\Runs\, which already holds the whole history.
-    /// </summary>
     internal sealed class FolderVersionArchiver : IVersionArchiver
     {
         private const string VersionPrefix = "v";
 
         private readonly StatePaths _paths;
         private readonly IReadOnlyList<string> _profileFileNames;
+        private readonly ILogger<FolderVersionArchiver> _logger;
 
-        public FolderVersionArchiver(StatePaths paths, IOptions<BaselineSettings> options)
+        public FolderVersionArchiver(StatePaths paths, IOptions<BaselineSettings> options, ILogger<FolderVersionArchiver> logger)
         {
             _paths = paths;
             _profileFileNames = ProfileFiles.Names(options.Value);
+            _logger = logger;
         }
 
         public int? LatestArchivedVersion()
@@ -61,7 +60,7 @@ namespace BaselineBuilderNew.Output
 
             if (existing.Count == 0)
             {
-                Console.WriteLine("[FolderVersionArchiver] No profile or state yet; nothing to archive.");
+                _logger.LogInformation("No profile or state yet; nothing to archive.");
                 return Task.CompletedTask;
             }
 
@@ -74,11 +73,10 @@ namespace BaselineBuilderNew.Output
                 string destination = Path.Combine(target, relativeTarget);
                 Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
 
-                // A rerun after a failure before the overwrite archives the same files again
                 File.Copy(source, destination, overwrite: true);
             }
 
-            Console.WriteLine($"[FolderVersionArchiver] Archived version {currentVersion} to '{target}'.");
+            _logger.LogInformation("Archived version {Version} to '{Target}'.", currentVersion, target);
             return Task.CompletedTask;
         }
     }

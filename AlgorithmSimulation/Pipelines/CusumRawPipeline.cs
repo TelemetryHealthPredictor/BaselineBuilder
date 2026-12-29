@@ -106,13 +106,11 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Pipelines
             return _percentilesCalc.GetRawPercentileValues();
         }
 
-        /// <summary>Loads the saved cusumRaw digest. Call before the flights are run.</summary>
         public void LoadState(DigestState state)
         {
             _percentilesCalc.LoadState(state);
         }
 
-        /// <summary>The cusumRaw digest with the flights that were run added.</summary>
         public DigestState ExportState()
         {
             return _percentilesCalc.ExportState();

@@ -23,12 +23,12 @@ using BaselineBuilderNew.Validation;
 using BaselineBuilderNew.Validation.Abstractions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using ThpUtils.Naming;
 
 namespace BaselineBuilderNew.Build
 {
-    /// <summary>The builder's registrations, one group per area. Everything is a singleton: the run happens once.</summary>
     internal static class ServiceCollectionExtensions
     {
         public static IServiceCollection AddBuilderSettings(this IServiceCollection services, IConfiguration configuration)
@@ -46,7 +46,6 @@ namespace BaselineBuilderNew.Build
 
         public static IServiceCollection AddFlightSelection(this IServiceCollection services)
         {
-            // One reader, resolved through each interface: the packet reading position lives in it
             services.AddSingleton<MongoDBReader>();
             services.AddSingleton<IFlightRepository>(sp => sp.GetRequiredService<MongoDBReader>());
             services.AddSingleton<ITelemetrySource>(sp => sp.GetRequiredService<MongoDBReader>());
@@ -69,7 +68,6 @@ namespace BaselineBuilderNew.Build
 
         public static IServiceCollection AddPasses(this IServiceCollection services)
         {
-            // Pass 1: the grid noise fit
             services.AddSingleton(sp => new GridDefinition(sp.GetRequiredService<IOptions<GridSettings>>().Value));
             services.AddSingleton<ReadingsLoader>();
             services.AddSingleton<GridLikelihoodRunner>();
@@ -77,7 +75,6 @@ namespace BaselineBuilderNew.Build
             services.AddSingleton<NoiseGridCalculator>();
             services.AddSingleton<IBaselinePass<NoiseInput, NoiseOutput>, NoisePass>();
 
-            // Passes 2-3: algorithms, their simulation handlers, calculators and pipelines
             services.AddSingleton<IKalmanFilter, KalmanFilter>();
             services.AddSingleton<IMahalanobis, Mahalanobis>();
             services.AddSingleton<ICusum, Cusum>();
@@ -86,8 +83,9 @@ namespace BaselineBuilderNew.Build
             services.AddSingleton<MahalanobisSim>();
             services.AddSingleton<CusumSim>();
 
-            services.AddSingleton(sp => new CovCalculator(sp.GetRequiredService<NamingData>().ParameterNames.Length));
-            // Two separate ladders, each with its own saved digest
+            services.AddSingleton(sp => new CovCalculator(
+                sp.GetRequiredService<NamingData>().ParameterNames.Length,
+                sp.GetRequiredService<ILogger<CovCalculator>>()));
             services.AddKeyedSingleton<PercentilesCalculator>(PercentilesCalculatorKeys.Md);
             services.AddKeyedSingleton<PercentilesCalculator>(PercentilesCalculatorKeys.CusumRaw);
             services.AddSingleton<CusumThresholdsCalculator>();
@@ -99,7 +97,6 @@ namespace BaselineBuilderNew.Build
             services.AddSingleton<MDCusumPipeline>();
             services.AddSingleton<CusumRawPipeline>();
 
-            // Each pass wraps one pipeline, which alone handles its calculators
             services.AddSingleton<IBaselinePass<ZStatsInput, ZStatsOutput>, ZStatsPass>();
             services.AddSingleton<IBaselinePass<CovarianceInput, CovarianceOutput>, CovariancePass>();
             services.AddSingleton<IBaselinePass<MdCusumInput, MdCusumOutput>, MdCusumPass>();
@@ -110,7 +107,7 @@ namespace BaselineBuilderNew.Build
 
         public static IServiceCollection AddOutput(this IServiceCollection services)
         {
-            services.AddSingleton<IProfileValidator, LadderValidator>();
+            services.AddSingleton<IProfileValidator, ThresholdsValidator>();
             services.AddSingleton<IRunRecordWriter, JsonRunRecordWriter>();
             services.AddSingleton<IVersionArchiver, FolderVersionArchiver>();
             services.AddSingleton<IProfileWriter, ProfileCsvWriter>();

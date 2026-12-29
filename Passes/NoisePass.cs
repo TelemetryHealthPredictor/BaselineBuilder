@@ -4,18 +4,14 @@ using BaselineBuilderNew.Noise;
 using BaselineBuilderNew.Passes.Abstractions;
 using BaselineBuilderNew.Passes.PassModels;
 using MathNet.Numerics.LinearAlgebra;
+using Microsoft.Extensions.Logging;
 using MongoLib.Documents;
 using ThpUtils.Naming;
 
 namespace BaselineBuilderNew.Passes
 {
-    /// <summary>
-    /// Pass 1: adds the new flights to the saved grid sums and fits R and Qc per parameter from the totals.
-    /// Each parameter has its own scalar filter, so each one is fitted separately.
-    /// </summary>
     internal sealed class NoisePass : IBaselinePass<NoiseInput, NoiseOutput>
     {
-        // Limits how many parameters' readings are in memory at once
         private const int MaxParallelParameters = 4;
 
         private readonly ReadingsLoader _loader;
@@ -23,21 +19,27 @@ namespace BaselineBuilderNew.Passes
 
         private readonly string[] _parameterNames;
         private readonly IReadOnlySet<string> _circularParameters;
+        private readonly ILogger<NoisePass> _logger;
 
-        public NoisePass(ReadingsLoader loader, NoiseGridCalculator calculator, NamingData namingData)
+        public NoisePass
+        (
+            ReadingsLoader loader,
+            NoiseGridCalculator calculator,
+            NamingData namingData,
+            ILogger<NoisePass> logger
+        )
         {
             _loader = loader;
             _calculator = calculator;
             _parameterNames = namingData.ParameterNames;
-            _circularParameters = namingData.CircularParameters;
+            _circularParameters = namingData.WrapAroundParameters;
+            _logger = logger;
         }
 
         public async Task<NoiseOutput> RunAsync(IReadOnlyList<FlightDocument> newFlights, NoiseInput input, CancellationToken ct)
         {
             _calculator.LoadState(input.State);
 
-            // Filled in by the parameter tasks below; each task only writes its own index of every array.
-            // Throws on a repeated flight ID, which would otherwise be added twice.
             Dictionary<long, bool[]> isVaryingByFlight = newFlights.ToDictionary(
                 flight => flight.FlightId,
                 _ => new bool[_parameterNames.Length]);
@@ -53,7 +55,6 @@ namespace BaselineBuilderNew.Passes
                 string parameter = _parameterNames[paramIndex];
                 bool isCircular = _circularParameters.Contains(parameter);
 
-                // One parameter's flights are added one at a time, as NoiseGridCalculator requires
                 foreach (FlightDocument flight in newFlights)
                 {
                     token.ThrowIfCancellationRequested();
@@ -92,22 +93,22 @@ namespace BaselineBuilderNew.Passes
 
                 if (noise.IsAtSearchLimit)
                 {
-                    Console.WriteLine(
-                        $"[NoisePass] Warning: the best Qc/R for '{_parameterNames[i]}' is at the edge of the grid " +
-                        $"({noise.Qc / noise.R:G1}). R = {noise.R:G4}, Qc = {noise.Qc:G4}.");
+                    _logger.LogWarning(
+                        "The best Qc/R for '{Parameter}' is at the edge of the grid ({Ratio:G1}). R = {R:G4}, Qc = {Qc:G4}.",
+                        _parameterNames[i], noise.Qc / noise.R, noise.R, noise.Qc);
                 }
             }
         }
 
-        /// <summary>The fewer flights a parameter varies in, the less reliable its values are, especially h.</summary>
         private void LogFewestVaryingFlights()
         {
             IReadOnlyList<int> counts = _calculator.VaryingFlightCounts;
             int fewest = counts.Min();
             IEnumerable<string> names = _parameterNames.Where((_, i) => counts[i] == fewest);
 
-            Console.WriteLine(
-                $"[NoisePass] Fewest baseline flights a parameter varies in: {fewest} ({string.Join(", ", names)}).");
+            _logger.LogInformation(
+                "Fewest baseline flights a parameter varies in: {Fewest} ({Parameters}).",
+                fewest, string.Join(", ", names));
         }
     }
 }

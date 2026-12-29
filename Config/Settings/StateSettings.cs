@@ -1,8 +1,5 @@
 namespace BaselineBuilderNew.Config.Settings
 {
-    /// <summary>
-    /// Where the saved state, run records and old versions live, inside <see cref="BaselineSettings.BaselineFolderPath"/>.
-    /// </summary>
     internal class StateSettings
     {
         public string StateFolderName { get; set; } = string.Empty;

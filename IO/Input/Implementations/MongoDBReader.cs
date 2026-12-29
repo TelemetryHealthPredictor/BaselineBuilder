@@ -6,17 +6,12 @@ using ParameterDataLib.Enums;
 
 namespace BaselineBuilderNew.IO.Input.Implementations
 {
-    /// <summary>
-    /// Reads flights and telemetry from MongoDB through MongoLib.
-    /// Registered once and resolved through each interface, because the packet reading position lives here.
-    /// </summary>
     internal class MongoDBReader : IFlightRepository, ITelemetrySource
     {
         private const int BatchSizeInMinutes = 5;
 
         private readonly ITelemetryReader _reader;
 
-        // Packet reading position of the flight started by GetInitialPacketsAsync
         private long? _currentFlightId;
         private DateTime _readPacketsUntil;
 
@@ -40,7 +35,6 @@ namespace BaselineBuilderNew.IO.Input.Implementations
             return await _reader.GetFlightsAsync(FlightValidity.Valid, usedForBaseline: null, ct);
         }
 
-        // Keeps its position in local variables, so parallel callers can share this reader.
         public async IAsyncEnumerable<TelemetrySample> ReadParameterSamplesAsync(FlightDocument flight, string parameter)
         {
             TimeSpan batchDuration = TimeSpan.FromMinutes(BatchSizeInMinutes);

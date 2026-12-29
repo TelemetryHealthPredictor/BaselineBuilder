@@ -8,7 +8,6 @@ using ThpUtils;
 
 namespace BaselineBuilderNew.Output
 {
-    /// <summary>Writes the profile as the 7 CSVs THP reads, each one written to a temporary file and then moved.</summary>
     internal sealed class ProfileCsvWriter : IProfileWriter
     {
         private readonly BaselineSettings _settings;
@@ -25,11 +24,11 @@ namespace BaselineBuilderNew.Output
                 CSVWriter.WriteMatrix(path, Matrix<double>.Build.DiagonalOfDiagonalVector(profile.R0.R0DiagonalVector)));
             AtomicFile.Write(PathOf(_settings.NameForCov), path => CSVWriter.WriteMatrix(path, profile.Covariance.MDCovarianceMatrix));
             AtomicFile.Write(PathOf(_settings.NameForCusumSlacks), path => CSVWriter.WriteDoubles(path, profile.Slacks.Slacks));
-            AtomicFile.Write(PathOf(_settings.NameForMDThresholds), path => CSVWriter.WriteDoubles(path, profile.MdLadder.Thresholds));
+            AtomicFile.Write(PathOf(_settings.NameForMDThresholds), path => CSVWriter.WriteDoubles(path, profile.MdThresholds.Thresholds));
             AtomicFile.Write(PathOf(_settings.NameForCusumThresholds), path =>
                 CSVWriter.WriteDoubles(path, profile.CusumThresholds.ThresholdsForCusums));
             AtomicFile.Write(PathOf(_settings.NameForCusumRawThresholds), path =>
-                CSVWriter.WriteDoubles(path, profile.CusumRawLadder.Thresholds));
+                CSVWriter.WriteDoubles(path, profile.CusumRawThresholds.Thresholds));
         }
 
         private string PathOf(string fileName)

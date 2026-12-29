@@ -6,11 +6,6 @@ using StatsLib;
 
 namespace BaselineBuilderNew.AlgorithmSimulation.Calculators
 {
-    /// <summary>
-    /// A ladder of percentiles over every frame of every flight in the baseline.
-    /// Two instances are registered, one per ladder (see <see cref="PercentilesCalculatorKeys"/>),
-    /// so each keeps and saves its own digest.
-    /// </summary>
     internal class PercentilesCalculator : IStatefulCalculator<DigestState>
     {
         private const int MinimumSamples = 10_000;
@@ -38,7 +33,7 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Calculators
 
             return new MDPercentilesResult
             {
-                Percentiles = (double[])BaselineConstants.LadderPercentiles.Clone(),
+                Percentiles = (double[])BaselineConstants.ThresholdPercentiles.Clone(),
                 Thresholds = thresholds
             };
         }
@@ -49,25 +44,24 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Calculators
 
             return new CusumRawPercentilesResult()
             {
-                Percentiles = (double[])BaselineConstants.LadderPercentiles.Clone(),
+                Percentiles = (double[])BaselineConstants.ThresholdPercentiles.Clone(),
                 Thresholds = thresholds
             };
         }
 
         private double[] GetPercentilesGeneric()
         {
-            // The digest's count is saved with it, so it covers every flight in the baseline
             if (_digest.Count < MinimumSamples)
             {
                 throw new InvalidOperationException(
                     $"Not enough data: {_digest.Count} samples, at least {MinimumSamples} required.");
             }
 
-            double[] thresholds = new double[BaselineConstants.LadderPercentiles.Length];
+            double[] thresholds = new double[BaselineConstants.ThresholdPercentiles.Length];
 
-            for (int i = 0; i < BaselineConstants.LadderPercentiles.Length; i++)
+            for (int i = 0; i < BaselineConstants.ThresholdPercentiles.Length; i++)
             {
-                thresholds[i] = _digest.Quantile(BaselineConstants.LadderPercentiles[i] / 100.0);
+                thresholds[i] = _digest.Quantile(BaselineConstants.ThresholdPercentiles[i] / 100.0);
             }
 
             return thresholds;

@@ -157,20 +157,17 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Pipelines
             return _cusumPercentilesCalc.GetPercentileValues();
         }
 
-        /// <summary>Loads the saved d² digest and CUSUM-maxima totals. Call before the flights are run.</summary>
-        public void LoadState(DigestState mdLadder, WelfordState cusumMaxima)
+        public void LoadState(DigestState mdThresholds, WelfordState cusumMaxima)
         {
-            _mdPercentilesCalc.LoadState(mdLadder);
+            _mdPercentilesCalc.LoadState(mdThresholds);
             _cusumPercentilesCalc.LoadState(cusumMaxima);
         }
 
-        /// <summary>The d² digest with the flights that were run added.</summary>
-        public DigestState ExportMdLadderState()
+        public DigestState ExportMdThresholdsState()
         {
             return _mdPercentilesCalc.ExportState();
         }
 
-        /// <summary>The per-flight CUSUM maxima totals (for h) with the flights that were run added.</summary>
         public WelfordState ExportCusumMaximaState()
         {
             return _cusumPercentilesCalc.ExportState();

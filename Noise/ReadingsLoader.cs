@@ -5,7 +5,6 @@ using MongoLib.Documents;
 
 namespace BaselineBuilderNew.Noise
 {
-    /// <summary>Loads one parameter's readings in one flight.</summary>
     internal class ReadingsLoader
     {
         private readonly ITelemetrySource _source;
@@ -15,10 +14,6 @@ namespace BaselineBuilderNew.Noise
             _source = source;
         }
 
-        /// <returns>
-        /// The parameter's finite readings in time order. May be empty, or too short to grade, when the parameter
-        /// wasn't recorded in this flight; the caller decides what that means.
-        /// </returns>
         public async Task<Reading[]> LoadAsync(string parameter, FlightDocument flight)
         {
             List<Reading> readings = [];

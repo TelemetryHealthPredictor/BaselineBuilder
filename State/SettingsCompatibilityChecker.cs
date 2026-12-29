@@ -3,11 +3,6 @@ using BaselineBuilderNew.State.Model;
 
 namespace BaselineBuilderNew.State
 {
-    /// <summary>
-    /// Compares the saved settings with the current ones field by field. Records compare arrays by reference,
-    /// so the arrays are compared element by element.
-    /// For now every field must match; which ones really make the saved totals unusable is still to be decided.
-    /// </summary>
     internal sealed class SettingsCompatibilityChecker : ISettingsCompatibilityChecker
     {
         public void EnsureCompatible(SettingsSnapshot saved, SettingsSnapshot current)
@@ -23,7 +18,7 @@ namespace BaselineBuilderNew.State
             Compare(differences, nameof(SettingsSnapshot.CusumDriftSize), saved.CusumDriftSize, current.CusumDriftSize);
             Compare(differences, nameof(SettingsSnapshot.CusumThresholdProbability), saved.CusumThresholdProbability, current.CusumThresholdProbability);
             Compare(differences, nameof(SettingsSnapshot.ZTrimQuantile), saved.ZTrimQuantile, current.ZTrimQuantile);
-            CompareSequence(differences, nameof(SettingsSnapshot.LadderPercentiles), saved.LadderPercentiles, current.LadderPercentiles);
+            CompareSequence(differences, nameof(SettingsSnapshot.ThresholdPercentiles), saved.ThresholdPercentiles, current.ThresholdPercentiles);
             Compare(differences, nameof(SettingsSnapshot.TDigestAccuracy), saved.TDigestAccuracy, current.TDigestAccuracy);
             Compare(differences, nameof(SettingsSnapshot.TDigestCompression), saved.TDigestCompression, current.TDigestCompression);
             Compare(differences, nameof(SettingsSnapshot.AlgoLibVersion), saved.AlgoLibVersion, current.AlgoLibVersion);

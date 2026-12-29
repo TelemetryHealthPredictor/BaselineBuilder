@@ -7,11 +7,6 @@ using ThpUtils.Naming;
 
 namespace BaselineBuilderNew.AlgorithmSimulation.Calculators
 {
-    /// <summary>
-    /// Computes each parameter's CUSUM slack k = drift size × std of that parameter's z-scores.
-    /// Only the z-scores refreshed in a frame are counted, because those are the only ones CUSUM consumes,
-    /// and only in flights where the parameter varies.
-    /// </summary>
     internal class CusumSlackCalculator : IStatefulCalculator<WelfordState>
     {
         private const int MinimumSamplesPerParameter = 1_000;
@@ -19,10 +14,8 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Calculators
         private readonly string[] _parameterNames;
         private readonly double _driftSize;
 
-        // Current flight only
         private bool[]? _isVarying;
 
-        // Welford's online algorithm, one running mean/variance per parameter
         private readonly long[] _counts;
         private readonly double[] _means;
         private readonly double[] _m2;
@@ -37,7 +30,6 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Calculators
             _m2 = new double[_parameterNames.Length];
         }
 
-        /// <param name="isVarying">Whether each parameter varies in the flight that's about to start.</param>
         public void StartFlight(bool[] isVarying)
         {
             _isVarying = isVarying;
@@ -71,7 +63,6 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Calculators
                     "The parameter list changed, so a full rebuild is needed.");
             }
 
-            // Copies, so adding flights doesn't change the caller's object
             Array.Copy(state.Counts, _counts, _counts.Length);
             Array.Copy(state.Means, _means, _means.Length);
             Array.Copy(state.M2, _m2, _m2.Length);
@@ -94,7 +85,7 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Calculators
                         $"Not enough z-scores for '{_parameterNames[i]}': {_counts[i]}, at least {MinimumSamplesPerParameter} required.");
                 }
 
-                double stdDev = Math.Sqrt(_m2[i] / (_counts[i] - 1)); // sample standard deviation
+                double stdDev = Math.Sqrt(_m2[i] / (_counts[i] - 1));
                 slacks[i] = _driftSize * stdDev;
             }
 

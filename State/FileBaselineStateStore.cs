@@ -5,10 +5,6 @@ using BaselineBuilderNew.State.Model;
 
 namespace BaselineBuilderNew.State
 {
-    /// <summary>
-    /// Saves the state as one JSON file (digests as base64). NaN or Infinity in a total makes saving throw,
-    /// so a broken state is never written.
-    /// </summary>
     internal sealed class FileBaselineStateStore : IBaselineStateStore
     {
         private static readonly JsonSerializerOptions JsonOptions = new()

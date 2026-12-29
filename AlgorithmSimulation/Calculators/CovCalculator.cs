@@ -4,43 +4,37 @@ using BaselineBuilderNew.AlgorithmSimulation.Calculators;
 using BaselineBuilderNew.State.Abstractions;
 using BaselineBuilderNew.State.Model;
 using MathNet.Numerics.LinearAlgebra;
+using Microsoft.Extensions.Logging;
 
-/// <summary>
-/// Calculates the covariance of the z-vectors. Each pair of parameters only uses the flights where both of them vary.
-/// </summary>
 internal class CovCalculator : IStatefulCalculator<PairCovarianceState>
 {
-    // At or below this, the correlation matrix's smallest eigenvalue can't be told apart from 0 (rounding error)
     private const double MinEigenvalue = 1e-10;
 
     private readonly int _dimension;
+    private readonly ILogger<CovCalculator> _logger;
 
-    // z-vectors whose ‖z‖² is above this cut-off are left out of the covariance
     private double? _threshold;
 
-    // Logging only, not saved: they count this run's frames
     private long _trimmedCount;
     private long _keptCount;
 
-    // ---- Current flight only: Welford's online algorithm over every parameter ----
     private bool[]? _isVarying;
     private long _flightCount;
     private readonly double[] _flightMean;
     private readonly double[] _delta;
-    private readonly double[,] _flightCoMoment;   // sum of (xi - meanI)(xj - meanJ), stored at [i, j], i <= j
+    private readonly double[,] _flightCoMoment;
 
     private bool _flightStarted = false;
 
-    // ---- Completed flights: [i, j], i <= j, only covers the flights where both parameters vary ----
-    // The means are stored per pair, because each pair can use different flights. These are the saved state.
     private readonly long[,] _pairCount;
     private readonly double[,] _pairMeanI;
     private readonly double[,] _pairMeanJ;
     private readonly double[,] _pairCoMoment;
 
-    public CovCalculator(int dimension)
+    public CovCalculator(int dimension, ILogger<CovCalculator> logger)
     {
         _dimension = dimension;
+        _logger = logger;
 
         _flightMean = new double[dimension];
         _delta = new double[dimension];
@@ -57,7 +51,6 @@ internal class CovCalculator : IStatefulCalculator<PairCovarianceState>
         _threshold = cutOff.Threshold;
     }
 
-    /// <param name="isVarying">Whether each parameter varies in the flight that's about to start.</param>
     public void StartFlight(bool[] isVarying)
     {
         _isVarying = isVarying;
@@ -101,10 +94,6 @@ internal class CovCalculator : IStatefulCalculator<PairCovarianceState>
         }
     }
 
-    /// <summary>
-    /// Adds the finished flight to every pair of parameters that both vary in it.
-    /// Must only be called once the flight's frames have fully drained through the pipeline.
-    /// </summary>
     public void EndFlight()
     {
         if (!_flightStarted)
@@ -114,7 +103,6 @@ internal class CovCalculator : IStatefulCalculator<PairCovarianceState>
 
         bool[] isVarying = _isVarying!;
 
-        // Nothing to add, and adding it would divide by 0
         if (_flightCount > 0)
         {
             for (int i = 0; i < _dimension; i++)
@@ -127,7 +115,6 @@ internal class CovCalculator : IStatefulCalculator<PairCovarianceState>
             }
         }
 
-        // The next flight must call StartFlight first
         _isVarying = null;
         _flightStarted = false;
     }
@@ -141,7 +128,6 @@ internal class CovCalculator : IStatefulCalculator<PairCovarianceState>
                 "The parameter list changed, so a full rebuild is needed.");
         }
 
-        // Unflatten the upper triangle, row by row (the same order as ExportState)
         int index = 0;
 
         for (int i = 0; i < _dimension; i++)
@@ -161,7 +147,6 @@ internal class CovCalculator : IStatefulCalculator<PairCovarianceState>
     {
         PairCovarianceState state = PairCovarianceState.Empty(_dimension);
 
-        // Flatten the upper triangle, row by row (the same order as LoadState)
         int index = 0;
 
         for (int i = 0; i < _dimension; i++)
@@ -183,7 +168,9 @@ internal class CovCalculator : IStatefulCalculator<PairCovarianceState>
     {
         long total = _keptCount + _trimmedCount;
         double trimmedPercent = total > 0 ? 100.0 * _trimmedCount / total : 0.0;
-        Console.WriteLine($"[CovCalculator] Kept {_keptCount} z-vectors, trimmed {_trimmedCount} ({trimmedPercent:F2}%).");
+        _logger.LogInformation(
+            "Kept {Kept} z-vectors, trimmed {Trimmed} ({TrimmedPercent:F2}%).",
+            _keptCount, _trimmedCount, trimmedPercent);
 
         Matrix<double> cov = Matrix<double>.Build.Dense(_dimension, _dimension);
 
@@ -191,7 +178,6 @@ internal class CovCalculator : IStatefulCalculator<PairCovarianceState>
         {
             for (int j = i; j < _dimension; j++)
             {
-                // 0 if the two parameters never vary in the same flight
                 double value = _pairCount[i, j] >= 2 ? _pairCoMoment[i, j] / (_pairCount[i, j] - 1) : 0.0;
 
                 cov[i, j] = value;
@@ -224,10 +210,6 @@ internal class CovCalculator : IStatefulCalculator<PairCovarianceState>
         return new CovResult { MDCovarianceMatrix = cov };
     }
 
-    /// <summary>
-    /// Combines the flight's count, means and co-moment with the pair's totals from earlier flights
-    /// (Chan et al.'s parallel version of Welford's algorithm).
-    /// </summary>
     private void AddFlightToPair(int i, int j)
     {
         long previousCount = _pairCount[i, j];
@@ -243,11 +225,7 @@ internal class CovCalculator : IStatefulCalculator<PairCovarianceState>
         _pairCount[i, j] = count;
     }
 
-    /// <summary>
-    /// Pairs can use different flights, so the matrix might not be positive definite, and d² could be negative.
-    /// This checks the correlation matrix, because that's what Mahalanobis inverts.
-    /// </summary>
-    private static void EnsurePositiveDefinite(Matrix<double> cov)
+    private void EnsurePositiveDefinite(Matrix<double> cov)
     {
         Vector<double> stdDevs = cov.Diagonal().PointwiseSqrt();
         Matrix<double> correlation = cov.PointwiseDivide(stdDevs.OuterProduct(stdDevs));
@@ -261,8 +239,8 @@ internal class CovCalculator : IStatefulCalculator<PairCovarianceState>
                 $"The covariance matrix isn't positive definite: its correlation matrix's smallest eigenvalue is {smallest:G4}.");
         }
 
-        Console.WriteLine(
-            $"[CovCalculator] Correlation matrix: smallest eigenvalue {smallest:G4}, " +
-            $"condition number {eigenvalues.Max() / smallest:G4}.");
+        _logger.LogInformation(
+            "Correlation matrix: smallest eigenvalue {SmallestEigenvalue:G4}, condition number {ConditionNumber:G4}.",
+            smallest, eigenvalues.Max() / smallest);
     }
 }

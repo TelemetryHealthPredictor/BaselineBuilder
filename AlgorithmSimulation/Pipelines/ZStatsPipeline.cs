@@ -10,10 +10,6 @@ using ParameterDataLib;
 
 namespace BaselineBuilderNew.AlgorithmSimulation.Pipelines
 {
-    /// <summary>
-    /// Runs the Kalman Filter over all flights and collects statistics of its z-scores:
-    /// the ‖z‖² cut-off for trimming the covariance, and the per-parameter CUSUM slacks.
-    /// </summary>
     internal class ZStatsPipeline : SimulationPipeline
     {
         private readonly KalmanSim _kalmanSim;
@@ -50,7 +46,6 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Pipelines
                 _blockOptions
             );
 
-            // The calculators only read the result, and its z-vector is a clone, so sharing it is safe
             _broadcastBlock = new BroadcastBlock<KalmanFilterResult>(res => res, _blockOptions);
 
             _zVectorPercentileBlock = new ActionBlock<KalmanFilterResult>
@@ -115,20 +110,17 @@ namespace BaselineBuilderNew.AlgorithmSimulation.Pipelines
             return _cusumSlackCalc.GetResult();
         }
 
-        /// <summary>Loads the saved ‖z‖² digest and z-score totals. Call before the flights are run.</summary>
         public void LoadState(DigestState cutOff, WelfordState slacks)
         {
             _zVectorPercentileCalc.LoadState(cutOff);
             _cusumSlackCalc.LoadState(slacks);
         }
 
-        /// <summary>The ‖z‖² digest (for the cut-off) with the flights that were run added.</summary>
         public DigestState ExportCutOffState()
         {
             return _zVectorPercentileCalc.ExportState();
         }
 
-        /// <summary>The z-score totals (for k) with the flights that were run added.</summary>
         public WelfordState ExportSlackState()
         {
             return _cusumSlackCalc.ExportState();

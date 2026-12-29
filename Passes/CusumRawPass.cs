@@ -6,10 +6,6 @@ using MongoLib.Documents;
 
 namespace BaselineBuilderNew.Passes
 {
-    /// <summary>
-    /// Pass 3b: runs Kalman → CUSUM over the new flights with this run's k and h, adds their cusumRaw values to the
-    /// saved digest, and returns the cusumRaw ladder over every flight in the baseline.
-    /// </summary>
     internal sealed class CusumRawPass : IBaselinePass<CusumRawInput, CusumRawOutput>
     {
         private readonly CusumRawPipeline _pipeline;
@@ -28,9 +24,9 @@ namespace BaselineBuilderNew.Passes
 
             await _pipeline.BeginSimulationAsync(newFlights);
 
-            CusumRawPercentilesResult ladder = await _pipeline.GetCusumRawThresholds();
+            CusumRawPercentilesResult thresholds = await _pipeline.GetCusumRawThresholds();
 
-            return new CusumRawOutput(ladder, _pipeline.ExportState());
+            return new CusumRawOutput(thresholds, _pipeline.ExportState());
         }
     }
 }

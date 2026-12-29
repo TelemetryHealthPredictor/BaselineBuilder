@@ -2,23 +2,15 @@ using BaselineBuilderNew.Config.Settings;
 
 namespace BaselineBuilderNew.Noise
 {
-    /// <summary>
-    /// The fixed Qc / R ratios (ρ) every flight is graded at. Because the points never move,
-    /// a flight's sums at a point can be saved and added to later flights' sums.
-    /// </summary>
     internal sealed class GridDefinition
     {
-        // How far (MaxExponent - MinExponent) may be from a whole number of steps, to allow for rounding
         private const double StepTolerance = 1e-9;
 
 
-        /// <summary>Number of grid points.</summary>
         public int Count { get; }
 
-        /// <summary>log10(Qc / R) at each grid point, in increasing order.</summary>
         public IReadOnlyList<double> Exponents { get; }
 
-        /// <summary>Qc / R at each grid point, in increasing order.</summary>
         public IReadOnlyList<double> Ratios { get; }
 
 
@@ -46,7 +38,6 @@ namespace BaselineBuilderNew.Noise
 
             Count = wholeSteps + 1;
 
-            // Each point is computed from the start, not by adding Step repeatedly, so rounding doesn't build up
             double[] exponents = new double[Count];
             double[] ratios = new double[Count];
 

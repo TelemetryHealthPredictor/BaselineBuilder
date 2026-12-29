@@ -1,8 +1,5 @@
 namespace BaselineBuilderNew.IO.Files
 {
-    /// <summary>
-    /// Writes a file to "&lt;path&gt;.tmp" and then moves it over the real path, so a crash never leaves a half-written file.
-    /// </summary>
     internal static class AtomicFile
     {
         public static void Write(string path, Action<string> writeTo)

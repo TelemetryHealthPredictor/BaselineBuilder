@@ -6,17 +6,8 @@ using ThpUtils.Naming;
 
 namespace BaselineBuilderNew.Noise
 {
-    /// <summary>
-    /// Holds the noise fit's grid sums over every flight in the baseline, adds new flights to them,
-    /// and fits R and Qc per parameter from the totals.
-    /// </summary>
-    /// <remarks>
-    /// Different parameters may be added in parallel, because each one only writes its own row.
-    /// The flights of one parameter must be added one at a time.
-    /// </remarks>
     internal sealed class NoiseGridCalculator : IStatefulCalculator<NoiseGridState>
     {
-        // h needs at least two flights, because it uses the standard deviation of the per-flight maximums
         private const int MinVaryingFlights = 2;
 
         private readonly GridDefinition _grid;
@@ -42,14 +33,12 @@ namespace BaselineBuilderNew.Noise
             _state = NoiseGridState.Empty(_parameterNames.Length, _grid.Count);
         }
 
-        /// <summary>Number of flights in the totals where each parameter varies, in parameter order.</summary>
         public IReadOnlyList<int> VaryingFlightCounts => _state.VaryingFlightCounts;
 
         public void LoadState(NoiseGridState state)
         {
             EnsureShape(state);
 
-            // A copy, so adding flights doesn't change the caller's object
             _state = state.DeepCopy();
         }
 
@@ -58,12 +47,6 @@ namespace BaselineBuilderNew.Noise
             return _state.DeepCopy();
         }
 
-        /// <summary>
-        /// Adds one flight's readings of one parameter to the totals, if the parameter varies in that flight.
-        /// A flight where it's constant (or has fewer than two readings) adds nothing: its NIS would be about 0
-        /// and would pull R down.
-        /// </summary>
-        /// <returns>Whether the parameter varies in the flight, which is also whether it was added.</returns>
         public bool AddFlight(int parameterIndex, Reading[] readings, bool isCircular)
         {
             if (readings.Length < GridLikelihoodRunner.MinReadings || IsConstant(readings))
@@ -88,11 +71,6 @@ namespace BaselineBuilderNew.Noise
             return true;
         }
 
-        /// <summary>
-        /// Fits each parameter from the totals: for every grid point, the best R is the mean NIS₁ there, and the
-        /// cost at that R is ln(mean NIS₁) + mean ln S₁. The lowest-cost point gives R = mean NIS₁ and Qc = ρ · R.
-        /// </summary>
-        /// <returns>One fit per parameter, in parameter order.</returns>
         public NoiseFit[] GetResult()
         {
             NoiseFit[] fits = new NoiseFit[_parameterNames.Length];

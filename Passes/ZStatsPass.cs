@@ -6,10 +6,6 @@ using MongoLib.Documents;
 
 namespace BaselineBuilderNew.Passes
 {
-    /// <summary>
-    /// Pass 2a: runs Kalman over the new flights and adds their z-scores to the saved ‖z‖² digest and z-score totals.
-    /// Returns the cut-off and k over every flight in the baseline.
-    /// </summary>
     internal sealed class ZStatsPass : IBaselinePass<ZStatsInput, ZStatsOutput>
     {
         private readonly ZStatsPipeline _pipeline;
